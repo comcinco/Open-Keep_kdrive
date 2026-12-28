@@ -60,6 +60,8 @@ export interface StoredNote {
 
 export interface WidgetOptions {
   theme: "system" | "light" | "dark";
+  /** The widgets' colour theme as JSON (widgetColors in lib/color-themes.ts), "" for the default. */
+  colors: string;
   language: "en" | "es";
   sort: "recent" | "alphabetical";
 }

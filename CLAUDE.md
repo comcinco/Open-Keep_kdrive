@@ -111,6 +111,10 @@ The canonical `Note` shape is [src/types/note.ts](src/types/note.ts). Notes have
 - The privacy policy and terms of use are in [src/lib/legal.ts](src/lib/legal.ts): Settings → About opens them in the app ([LegalDialog.tsx](src/components/LegalDialog.tsx)), and `app.openkeep.net/privacy` and `/terms` (the store listings' links) render [pages/Legal.tsx](src/pages/Legal.tsx) from `main.tsx` in place of the app, so no anonymous sign-in or lock screen. When data handling changes, update the text and its date.
 - State that needs to survive across the app: `src/context/session-provider.tsx` (Supabase auth session) and `theme-provider.tsx`.
 
+### Colour themes
+
+Settings → Theme and Widget Theme each have a row of colours besides light/dark. The default palette is globals.css; the others are computed in [src/lib/color-themes.ts](src/lib/color-themes.ts) from a surface colour and an accent colour, and set as inline CSS variables on `<html>` by `theme-provider.tsx`. To add one, add a line to `COLOR_THEMES` (and its Spanish name); `color-themes.test.ts` checks its text is readable. The widgets get their colours as JSON through `setWidgetOptions`, so a new theme needs no native change.
+
 ### Languages
 
 The app is in English and Spanish (Spain); Settings → Language picks one or follows the device. [src/lib/i18n/index.ts](src/lib/i18n/index.ts) is a small in-house `t()`, and **the English text is the key**: write user-facing text as `t("Delete")`, `t("Synced with {name}", { name })`, `tn(count, "{count} note", "{count} notes")`, or `<Trans>` ([Trans.tsx](src/components/Trans.tsx)) when a sentence has a link or bold text inside, and add the Spanish to [es.ts](src/lib/i18n/es.ts). Strings in module-level constants are marked with `msg()` and shown with `t(value)`. Don't translate error text that code compares, or the AI tools' replies; an error already written for the user is a `UserFacingError`. Changing the language remounts everything under `App.tsx`'s `key={language}`, so memoised components need nothing special.

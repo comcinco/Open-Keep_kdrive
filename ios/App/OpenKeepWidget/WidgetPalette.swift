@@ -5,39 +5,45 @@ import UIKit
 /// with a light and a dark value each, so the widgets look like the app.
 /// Android uses the same values in res/values/widget_colors.xml and
 /// res/values-night/widget_colors.xml; change all three together.
+///
+/// Another colour theme comes from the app (widgetColors in src/lib/color-themes.ts)
+/// and replaces the colours it has a name for.
 enum WidgetPalette {
     /// background: the app's page colour.
-    static var background: Color { dynamic(light: 0xFCEADE, dark: 0x221811) }
+    static var background: Color { dynamic("background", light: 0xFCEADE, dark: 0x221811) }
     /// foreground: widget titles.
-    static var heading: Color { dynamic(light: 0x201B18, dark: 0xEBE6E0) }
+    static var heading: Color { dynamic("text", light: 0x201B18, dark: 0xEBE6E0) }
     /// secondary-foreground: text on note cards.
-    static var textPrimary: Color { dynamic(light: 0x211E1C, dark: 0xEDEBE8) }
+    static var textPrimary: Color { dynamic("text", light: 0x211E1C, dark: 0xEDEBE8) }
     /// muted-foreground: previews, counts and hints.
-    static var textSecondary: Color { dynamic(light: 0x70645C, dark: 0xB0A59B) }
+    static var textSecondary: Color { dynamic("textSecondary", light: 0x70645C, dark: 0xB0A59B) }
     /// foreground: checklist items and note text.
-    static var textList: Color { dynamic(light: 0x201B18, dark: 0xEBE6E0) }
+    static var textList: Color { dynamic("text", light: 0x201B18, dark: 0xEBE6E0) }
     /// foreground at 70%: checked items, which are also struck through as in the app.
-    static var textChecked: Color { dynamic(light: 0x201B18, dark: 0xEBE6E0, alpha: 0.7) }
+    static var textChecked: Color { dynamic("text", light: 0x201B18, dark: 0xEBE6E0, alpha: 0.7) }
     /// secondary: the app's unselected-icon colour.
-    static var icon: Color { dynamic(light: 0x78726D, dark: 0x9E9894) }
+    static var icon: Color { dynamic("icon", light: 0x78726D, dark: 0x9E9894) }
     /// outline-variant: dividers.
-    static var divider: Color { dynamic(light: 0xDED5CE, dark: 0x534B46) }
+    static var divider: Color { dynamic("outline", light: 0xDED5CE, dark: 0x534B46) }
     /// card: note cards.
-    static var card: Color { dynamic(light: 0xFFF8F5, dark: 0x1A1614) }
+    static var card: Color { dynamic("card", light: 0xFFF8F5, dark: 0x1A1614) }
     /// outline-variant: note card outline.
-    static var cardStroke: Color { dynamic(light: 0xDED5CE, dark: 0x534B46) }
+    static var cardStroke: Color { dynamic("outline", light: 0xDED5CE, dark: 0x534B46) }
     /// muted-foreground: unchecked box.
-    static var checkbox: Color { dynamic(light: 0x70645C, dark: 0xB0A59B) }
+    static var checkbox: Color { dynamic("textSecondary", light: 0x70645C, dark: 0xB0A59B) }
     /// success: checked tick.
-    static var check: Color { dynamic(light: 0x157F3C, dark: 0x4ADE80) }
+    static var check: Color { dynamic(nil, light: 0x157F3C, dark: 0x4ADE80) }
     /// brand-container: the + button, like the app's.
-    static var fab: Color { dynamic(light: 0xFAD89E, dark: 0x8A610F) }
+    static var fab: Color { dynamic("fab", light: 0xFAD89E, dark: 0x8A610F) }
     /// brand-container-foreground: the plus on it.
-    static var fabIcon: Color { dynamic(light: 0x3D240B, dark: 0xFBF0DA) }
+    static var fabIcon: Color { dynamic("fabIcon", light: 0x3D240B, dark: 0xFBF0DA) }
     /// highlight: the pinned icon.
-    static var highlight: Color { dynamic(light: 0xFFBE00, dark: 0xFFBE00) }
+    static var highlight: Color { dynamic(nil, light: 0xFFBE00, dark: 0xFFBE00) }
 
-    private static func dynamic(light: UInt32, dark: UInt32, alpha: CGFloat = 1) -> Color {
+    private static func dynamic(_ key: String?, light: UInt32, dark: UInt32, alpha: CGFloat = 1) -> Color {
+        let colors = key == nil ? [:] : AppGroupHelper.widgetColors
+        let light = themed(key, in: colors["light"]) ?? light
+        let dark = themed(key, in: colors["dark"]) ?? dark
         // The app's Widget theme setting. Computed properties above, so it is
         // read again every time a widget is drawn.
         switch AppGroupHelper.widgetTheme {
@@ -50,6 +56,12 @@ enum WidgetPalette {
                 rgb(traits.userInterfaceStyle == .dark ? dark : light, alpha: alpha)
             })
         }
+    }
+
+    /// "#RRGGBB" as a number, or nil when the colour theme doesn't have it.
+    private static func themed(_ key: String?, in colors: [String: String]?) -> UInt32? {
+        guard let key, let hex = colors?[key], hex.hasPrefix("#") else { return nil }
+        return UInt32(hex.dropFirst(), radix: 16)
     }
 
     private static func rgb(_ hex: UInt32, alpha: CGFloat) -> UIColor {

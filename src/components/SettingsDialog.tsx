@@ -15,6 +15,7 @@ import {
   Sun,
   Moon,
   Monitor,
+  Smartphone,
   Upload,
   Download,
   Loader2,
@@ -55,7 +56,15 @@ import { saveFile } from "@/lib/save-file";
 import { showSuccess, showError } from "@/utils/toast";
 import { Capacitor } from "@capacitor/core";
 import { isDesktopApp } from "@/lib/platform";
-import { getWidgetTheme, setWidgetTheme, type WidgetTheme } from "@/lib/widget-options";
+import {
+  getWidgetColorTheme,
+  getWidgetTheme,
+  setWidgetColorTheme,
+  setWidgetTheme,
+  syncWidgetOptions,
+  WIDGET_COLOR_SAME_AS_APP,
+  type WidgetTheme,
+} from "@/lib/widget-options";
 import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
 import { clearExportCache, exportCachePath } from "@/lib/export-cache";
 import { Share } from "@capacitor/share";
@@ -69,6 +78,7 @@ import { useBackToClose } from "@/hooks/use-back-to-close";
 import { ENCRYPTION_CHANGED_EVENT, isEncryptionEnabled as readEncryptionEnabled } from "@/lib/pin";
 import { t, tn, getLocale } from "@/lib/i18n";
 import LanguageSettings from "./LanguageSettings";
+import ColorThemePicker from "./ColorThemePicker";
 import SharedNotesSettings from "./SharedNotesSettings";
 import type { ShareInvite } from "@/lib/shared-notes/invite";
 
@@ -88,8 +98,9 @@ interface SettingsDialogProps {
 }
 
 const SettingsDialog: React.FC<SettingsDialogProps> = ({ isOpen, onClose, notes, onImportNotes, aiBridge, onShareInvite }) => {
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, colorTheme, setColorTheme } = useTheme();
   const [widgetTheme, setWidgetThemeState] = useState<WidgetTheme>(getWidgetTheme);
+  const [widgetColorTheme, setWidgetColorThemeState] = useState(getWidgetColorTheme);
   const [isSyncDialogOpen, setIsSyncDialogOpen] = useState(false);
   const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false);
   const [defaultTypingArea, setDefaultTypingArea] = useState<"title" | "body">(
@@ -393,7 +404,9 @@ PIN code: ${pinCode || 'Not set'}`;
             <DialogTitle>{t("Settings")}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 py-4 min-h-0 overflow-y-auto -mx-6 px-6">
-            <div className="flex flex-col gap-2">
+            <LanguageSettings />
+
+            <div className="flex flex-col gap-2 mt-4">
               <Label htmlFor="theme">{t("Theme")}</Label>
               <ToggleGroup
                 type="single"
@@ -416,9 +429,15 @@ PIN code: ${pinCode || 'Not set'}`;
                   <Monitor className="h-4 w-4 mr-2" /> {t("System")}
                 </ToggleGroupItem>
               </ToggleGroup>
+              <ColorThemePicker
+                label={t("App colors")}
+                value={colorTheme}
+                onChange={(id) => {
+                  setColorTheme(id);
+                  syncWidgetOptions();
+                }}
+              />
             </div>
-
-            <LanguageSettings />
 
             {Capacitor.isNativePlatform() && (
               <div className="flex flex-col gap-2 mt-4">
@@ -447,6 +466,20 @@ PIN code: ${pinCode || 'Not set'}`;
                     <Monitor className="h-4 w-4 mr-2" /> {t("System")}
                   </ToggleGroupItem>
                 </ToggleGroup>
+                <ColorThemePicker
+                  label={t("Widget colors")}
+                  value={widgetColorTheme}
+                  onChange={(id) => {
+                    setWidgetColorTheme(id);
+                    setWidgetColorThemeState(id);
+                  }}
+                  linked={{
+                    id: WIDGET_COLOR_SAME_AS_APP,
+                    label: t("Same as the app"),
+                    themeId: colorTheme,
+                    icon: <Smartphone className="h-3.5 w-3.5" />,
+                  }}
+                />
               </div>
             )}
 

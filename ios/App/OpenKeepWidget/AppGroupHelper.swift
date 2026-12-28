@@ -44,6 +44,13 @@ struct AppGroupHelper {
         sharedDefaults?.string(forKey: "widget_theme") ?? "system"
     }
 
+    /// The widgets' colour theme: "light" and "dark" sets of "#RRGGBB" colours by
+    /// name. Empty for the default colours.
+    static var widgetColors: [String: [String: String]] {
+        guard let json = sharedDefaults?.string(forKey: "widget_colors"), let data = json.data(using: .utf8) else { return [:] }
+        return (try? JSONDecoder().decode([String: [String: String]].self, from: data)) ?? [:]
+    }
+
     /// Whether the app sorts its notes A-Z rather than by last edit.
     static var sortsAlphabetically: Bool {
         sharedDefaults?.string(forKey: "widget_sort") == "alphabetical"
