@@ -3,7 +3,7 @@ import React from "react";
 import { Note } from "@/types/note";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Pin, Archive, Trash2, Square, Check, RotateCcw, Bell, ChevronDown, ChevronRight } from "lucide-react";
+import { Pin, Archive, Trash2, Square, Check, RotateCcw, Bell, ChevronDown, ChevronRight, Users } from "lucide-react";
 import { formatReminderLabel } from "@/utils/reminder";
 import { cn } from "@/lib/utils";
 import { isChecklist, parseChecklist, groupChecklistForDisplay, ChecklistDisplayRow } from "@/utils/markdown";
@@ -32,6 +32,8 @@ export interface NoteCardProps {
   isSelectionMode?: boolean;
   onSelect: (id: string, selected: boolean) => void;
   isExiting?: boolean;
+  /** Shared with other people (lib/shared-notes). */
+  isShared?: boolean;
   /** Long-press handler; defaults to toggling selection. Index uses it to undo the selection if the press turns into a drag. */
   onLongPress?: (id: string) => void;
   /** Set when the card can be dragged into a custom order (docs/plans/custom-note-order.md). */
@@ -77,6 +79,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
   isSelectionMode,
   onSelect,
   isExiting,
+  isShared,
   onLongPress,
   sortable,
   isOverlay,
@@ -360,6 +363,12 @@ const NoteCard: React.FC<NoteCardProps> = ({
                 {tag}
               </span>
             ))}
+          </div>
+        )}
+        {isShared && (
+          <div className="mt-2 mr-1 inline-flex items-center gap-1 text-xs rounded-full px-2 py-0.5 bg-muted text-muted-foreground">
+            <Users className="h-3 w-3" />
+            {t("Shared")}
           </div>
         )}
         {note.reminder && (

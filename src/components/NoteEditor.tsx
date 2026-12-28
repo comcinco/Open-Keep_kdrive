@@ -20,7 +20,7 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { X, ArrowLeft, Pin, Archive, Type, Tag, Trash2, FileDown, ListChecks, Bold, Italic, Underline, Upload, Bell, Info, Palette, Copy, Share2 } from "lucide-react";
+import { X, ArrowLeft, Pin, Archive, Type, Tag, Trash2, FileDown, ListChecks, Bold, Italic, Underline, Upload, Bell, Info, Palette, Copy, Share2, Users } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -30,6 +30,9 @@ import {
 import NoteLabels from "@/components/NoteLabels";
 import ReminderSheet from "@/components/ReminderSheet";
 import FileInfo from "@/components/FileInfo";
+import ShareNoteDialog from "@/components/ShareNoteDialog";
+import { setOpenEditor } from "@/lib/shared-notes/open-editor";
+import type { SharedContent } from "@/lib/shared-notes/crypto";
 import NoteColorPicker from "@/components/NoteColorPicker";
 import {
     Popover,
@@ -170,6 +173,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     const [recurrence, setRecurrence] = useState<Note['recurrence'] | undefined>(undefined);
     const [isReminderSheetOpen, setIsReminderSheetOpen] = useState(false);
     const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
+    const [isShareOpen, setIsShareOpen] = useState(false);
     const [color, setColor] = useState<string>(DEFAULT_NOTE_COLOR);
     const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
 
@@ -616,6 +620,42 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             listenerPromise.then((listener) => listener.remove());
         };
     }, []);
+
+    // Another person's changes to this note, if it's shared (lib/shared-notes). Shown
+    // only between edits: replacing the text under someone typing would move the
+    // cursor and could drop what they just wrote.
+    const tryShowSharedRef = useRef<(shared: SharedContent) => boolean>(() => false);
+    // eslint-disable-next-line react-hooks/refs -- latest-value ref: the sync must see the current state
+    tryShowSharedRef.current = (shared) => {
+        const focused = document.activeElement;
+        const isTyping = focused instanceof HTMLElement &&
+            (focused.isContentEditable || focused instanceof HTMLTextAreaElement || focused instanceof HTMLInputElement);
+        if (isTyping || isClosingRef.current || saveTimeoutRef.current !== null || isNoteDirty()) return false;
+
+        const isList = shared.type === 'list' || isChecklist(shared.content);
+        setTitle(shared.title);
+        setContent(shared.content);
+        setIsChecklistMode(isList);
+        itemsEditedRef.current = false;
+        if (isList) {
+            const { items, leading } = parseChecklist(shared.content);
+            loadItems(items.map(i => ({ ...i, id: safeRandomUUID() })), leading);
+        }
+        editorContentRef.current = shared.content;
+        if (editor && !editor.isDestroyed) loadEditorContent(editor, shared.content);
+        baselineNoteSnapshotRef.current = makeNoteSnapshot({
+            ...buildNoteFromState(),
+            title: shared.title,
+            content: shared.content,
+            type: isList ? 'list' : 'text',
+        });
+        return true;
+    };
+
+    useEffect(() => {
+        if (!isOpen) return;
+        return setOpenEditor({ noteId: noteIdRef.current, tryShow: (shared) => tryShowSharedRef.current(shared) });
+    }, [isOpen, initialNote?.id]);
 
     // Toggle Mode Logic
     const handleToggleMode = () => {
@@ -1389,7 +1429,21 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                     </TooltipTrigger>
                                     <TooltipContent><p>{t("Copy, share or save")}</p></TooltipContent>
                                 </Tooltip>
-                                <DropdownMenuContent side="top" align="end" className="w-48">
+                                <DropdownMenuContent side="top" align="end" className="w-60">
+                                    <DropdownMenuItem
+                                        onSelect={() => {
+                                            if (isNoteEmpty()) {
+                                                toast.error(t("Write something in the note first"));
+                                                return;
+                                            }
+                                            flushPendingSaveRef.current();
+                                            setIsShareOpen(true);
+                                        }}
+                                        className="gap-2"
+                                    >
+                                        <Users className="h-4 w-4" />
+                                        <span>{t("Share with other people")}</span>
+                                    </DropdownMenuItem>
                                     <DropdownMenuItem onSelect={() => { void handleCopyText(); }} className="gap-2">
                                         <Copy className="h-4 w-4" />
                                         <span>{t("Copy as text")}</span>
@@ -1459,6 +1513,17 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     />
                 </DialogContent>
             </Dialog>
+
+            {isShareOpen && (
+                <ShareNoteDialog
+                    isOpen={isOpen}
+                    onClose={() => setIsShareOpen(false)}
+                    getNote={() => buildNoteFromState()}
+                    // eslint-disable-next-line react-hooks/refs -- set when the note opens, before this can show
+                    noteId={noteIdRef.current}
+                    hasImages={images.length > 0}
+                />
+            )}
 
             {isFileInfoOpen && initialNote && (
                 <FileInfo

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
+import { parseInvite, type ShareInvite } from "@/lib/shared-notes/invite";
 
 const pendingWidgetUrlKey = "openkeep.pendingWidgetUrl";
 
@@ -9,6 +10,8 @@ export type WidgetAction =
   | { type: "new-text" }
   | { type: "new-list" }
   | { type: "open-note"; noteId: string }
+  /** An invitation to a shared note. Index asks before adding it. */
+  | { type: "join-note"; invite: ShareInvite }
   | null;
 
 type ActionListener = (action: WidgetAction) => void;
@@ -43,6 +46,10 @@ export function parseWidgetDeepLink(url: string): WidgetAction {
     }
     if (actionType === "open-note" && rest[0]) {
       return { type: "open-note", noteId: decodeURIComponent(rest[0]) };
+    }
+    if (actionType === "join") {
+      const invite = parseInvite(url);
+      return invite && { type: "join-note", invite };
     }
     // Deliberately no URL action that changes a note. Any installed app can open an
     // openkeep:// URL, so checkbox toggles stay inside the widgets (Glance

@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "open-keep-share",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [{ "name": "SHARES", "class_name": "SharedNote" }]
+  },
+  // SQLite storage: the only kind on Cloudflare's free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SharedNote"] }]
+}

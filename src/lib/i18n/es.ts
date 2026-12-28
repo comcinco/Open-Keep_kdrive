@@ -866,4 +866,101 @@ export const es: Record<string, string> = {
   "Today, {timeStr}": "Hoy, {timeStr}",
   "Tomorrow, {timeStr}": "Mañana, {timeStr}",
   "You have a note reminder.": "Tienes un recordatorio de una nota.",
+
+  // Shared notes
+  "Couldn't reach the shared notes server. Check your connection.":
+    "No se ha podido conectar con el servidor de notas compartidas. Comprueba tu conexión.",
+  "That address didn't answer like a shared notes server.":
+    "Esa dirección no ha respondido como un servidor de notas compartidas.",
+  "The server didn't accept that access code.":
+    "El servidor no ha aceptado ese código de acceso.",
+  "This note is no longer shared.":
+    "Esta nota ya no se comparte.",
+  "That shared note doesn't exist any more.":
+    "Esa nota compartida ya no existe.",
+  "That invitation isn't valid. Ask for it to be sent again.":
+    "Esa invitación no es válida. Pide que te la envíen otra vez.",
+  "This note is too long to share.":
+    "Esta nota es demasiado larga para compartirla.",
+  "Something went wrong with the shared note. Try again.":
+    "Ha habido un problema con la nota compartida. Inténtalo de nuevo.",
+  "{title} (your version)":
+    "{title} (tu versión)",
+  "A shared note was changed in a way that couldn't be combined with yours, so your version was kept as a separate note.":
+    "Una nota compartida ha cambiado de forma que no se podía combinar con la tuya, así que tu versión se ha guardado como una nota aparte.",
+  "\"{title}\" is no longer shared. You keep your copy.":
+    "«{title}» ya no se comparte. Conservas tu copia.",
+  "\"{title}\" is too long to share, so your latest changes haven't been sent.":
+    "«{title}» es demasiado larga para compartirla, así que tus últimos cambios no se han enviado.",
+  "Enter the server's address. It starts with https://":
+    "Escribe la dirección del servidor. Empieza por https://",
+  "Shared notes server saved":
+    "Servidor de notas compartidas guardado",
+  "Server address": "Dirección del servidor",
+  "Access code":
+    "Código de acceso",
+  "Whoever set up the server chose it. Only sharing your own notes needs it, not opening an invitation.":
+    "Lo eligió quien creó el servidor. Solo hace falta para compartir tus notas, no para abrir una invitación.",
+  "Save server":
+    "Guardar servidor",
+  "QR code of the invitation":
+    "Código QR de la invitación",
+  "Couldn't copy the invitation":
+    "No se ha podido copiar la invitación",
+  "Invitation copied":
+    "Invitación copiada",
+  "I'm sharing a note with you on Open Keep:":
+    "Comparto contigo una nota de Open Keep:",
+  "Send invitation":
+    "Enviar invitación",
+  "Stopped sharing the note":
+    "Has dejado de compartir la nota",
+  "You left the shared note":
+    "Has salido de la nota compartida",
+  "Shared note":
+    "Nota compartida",
+  "Share with other people":
+    "Compartir con otras personas",
+  "Anyone with this invitation can read and change the note, so send it only to people you trust.":
+    "Cualquiera que tenga esta invitación puede leer y cambiar la nota, así que envíala solo a personas de confianza.",
+  "You'll get an invitation to send. Whoever opens it gets this note, and changes made by any of you reach everyone. Your other notes stay private.":
+    "Obtendrás una invitación para enviar. Quien la abra recibirá esta nota, y los cambios que haga cualquiera llegarán a todos. El resto de tus notas sigue siendo privado.",
+  "Shared notes travel through a small server that can't read them. Add yours to start sharing.":
+    "Las notas compartidas pasan por un pequeño servidor que no puede leerlas. Añade el tuyo para empezar a compartir.",
+  "Copy invitation":
+    "Copiar invitación",
+  "Images aren't shared. They stay only in your copy.":
+    "Las imágenes no se comparten. Solo se quedan en tu copia.",
+  "The invitation will stop working for everyone. Each person keeps their copy, but it won't update any more.":
+    "La invitación dejará de funcionar para todos. Cada persona conserva su copia, pero ya no se actualizará.",
+  "You'll keep your copy, but it won't update any more. The others go on sharing the note.":
+    "Conservarás tu copia, pero ya no se actualizará. Los demás seguirán compartiendo la nota.",
+  "Stop sharing":
+    "Dejar de compartir",
+  "Leave shared note":
+    "Salir de la nota compartida",
+  "Create invitation":
+    "Crear invitación",
+  "Add this shared note?":
+    "¿Añadir esta nota compartida?",
+  "You've been invited to a note through {server}. It will appear with your notes, and changes made by any of you reach everyone who has it.":
+    "Te han invitado a una nota a través de {server}. Aparecerá con tus notas, y los cambios que haga cualquiera llegarán a todos los que la tengan.",
+  "Add note":
+    "Añadir nota",
+  "That isn't a complete invitation. Copy the whole link.":
+    "Esa invitación no está completa. Copia el enlace entero.",
+  "Shared notes":
+    "Notas compartidas",
+  "Open an invitation":
+    "Abrir una invitación",
+  "Paste the link you were sent":
+    "Pega el enlace que te han enviado",
+  "Open":
+    "Abrir",
+  "To share your own notes, add your shared notes server. It passes them between people encrypted, and can't read them. Then open a note and choose \"Share with other people\".":
+    "Para compartir tus notas, añade tu servidor de notas compartidas. Las hace llegar cifradas a los demás y no puede leerlas. Después, abre una nota y elige «Compartir con otras personas».",
+  "Shared":
+    "Compartida",
+  "Write something in the note first":
+    "Escribe algo en la nota primero",
 };
