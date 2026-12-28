@@ -25,7 +25,7 @@ export interface LegalDoc {
 export const PRIVACY_POLICY: LegalDoc = {
   id: "privacy",
   title: "Privacy Policy",
-  updated: "13 December 2026",
+  updated: "28 December 2026",
   intro:
     "Open Keep (\"we\", \"us\") is a free, open-source note-taking app for Android, iPhone and iPad, Windows and the web (app.openkeep.net), made by Jack Barker Apps in the United Kingdom. This policy explains what data the app and its websites handle, and your rights under UK GDPR, EU GDPR and the CCPA/CPRA.",
   sections: [
@@ -48,7 +48,7 @@ export const PRIVACY_POLICY: LegalDoc = {
     {
       title: "Optional cloud sync",
       body: [
-        "You can choose to sync notes with Dropbox, Google Drive, OneDrive or a WebDAV server (such as Nextcloud). If you have set a PIN, notes are encrypted on your device before upload. They go straight from your device to the provider you choose. Your sign-in for that provider stays on your device.",
+        "You can choose to sync notes with Dropbox, Google Drive, OneDrive, Infomaniak kDrive or a WebDAV server (such as Nextcloud). If you have set a PIN, notes are encrypted on your device before upload. They go straight from your device to the provider you choose. Your sign-in for that provider stays on your device.",
         "For Google Drive, sign-in codes and token refreshes pass through our server (Supabase) so they can be exchanged with Google; they are not stored. The provider's own privacy policy applies to files stored with it. You can delete cloud data by removing the Open Keep folder from your storage. We, not the storage provider, are responsible for the privacy, security and integrity of the data Open Keep collects or accesses through your cloud storage.",
       ],
     },
@@ -131,14 +131,14 @@ export const PRIVACY_POLICY: LegalDoc = {
 export const TERMS_OF_USE: LegalDoc = {
   id: "terms",
   title: "Terms of Use",
-  updated: "9 December 2026",
+  updated: "28 December 2026",
   intro:
     "These terms cover your use of Open Keep, made by Jack Barker Apps in the United Kingdom (\"we\", \"us\"): the Android, iPhone and iPad, and Windows apps and the web app at app.openkeep.net (together, the \"App\"). By downloading, installing or using the App you agree to them; if you don't agree, please don't use it.",
   sections: [
     {
       title: "What Open Keep is",
       body: [
-        "Open Keep is a note-taking app for creating and storing text notes, checklists, images and labels. It can optionally sync with cloud services you choose, such as Dropbox, Google Drive, OneDrive or a WebDAV server (such as Nextcloud). It is free to use.",
+        "Open Keep is a note-taking app for creating and storing text notes, checklists, images and labels. It can optionally sync with cloud services you choose, such as Dropbox, Google Drive, OneDrive, Infomaniak kDrive or a WebDAV server (such as Nextcloud). It is free to use.",
       ],
     },
     {
@@ -164,7 +164,7 @@ export const TERMS_OF_USE: LegalDoc = {
     {
       title: "Third-party services",
       body: [
-        "Sync and some other features rely on services we don't control, such as the app stores, Dropbox, Google Drive, OneDrive, your WebDAV server and the AI tools you connect. Their own terms apply to your use of them, and we aren't responsible for their availability or for what they do with your data.",
+        "Sync and some other features rely on services we don't control, such as the app stores, Dropbox, Google Drive, OneDrive, Infomaniak kDrive, your WebDAV server and the AI tools you connect. Their own terms apply to your use of them, and we aren't responsible for their availability or for what they do with your data.",
       ],
     },
     {

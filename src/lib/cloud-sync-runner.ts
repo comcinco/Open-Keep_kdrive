@@ -117,7 +117,7 @@ const keepLocalPendingKey = (provider: CloudSyncProvider): string => `${provider
 
 /** Forget an unfinished "Keep local" (disconnect, reset). No `provider`: all of them. */
 export const clearKeepLocalPending = (provider?: CloudSyncProvider): void => {
-    const providers: CloudSyncProvider[] = provider ? [provider] : ["google-drive", "onedrive", "dropbox", "webdav"];
+    const providers: CloudSyncProvider[] = provider ? [provider] : ["google-drive", "onedrive", "dropbox", "webdav", "kdrive"];
     for (const p of providers) localStorage.removeItem(keepLocalPendingKey(p));
 };
 

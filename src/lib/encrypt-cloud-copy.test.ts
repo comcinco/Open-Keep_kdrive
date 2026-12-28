@@ -79,10 +79,16 @@ vi.mock("@azure/msal-browser", () => ({
 
 const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200 });
 
-/** Google Drive, Microsoft Graph and WebDAV, with file names standing in for file ids. */
+/** Google Drive, Microsoft Graph, WebDAV and kDrive, with file names standing in for file ids. */
 const fakeFetch = async (input: string, init: RequestInit = {}): Promise<Response> => {
     const url = decodeURIComponent(input);
     const name = /encrypted_master_key\.json|notes\.json/.exec(url)?.[0];
+    if (url.startsWith("https://api.infomaniak.com/")) {
+        if (init.method === "POST") cloud.write(name ?? "notes.json", String(init.body));
+        else if (url.includes("/files/3/files?")) return json({ data: [...cloud.files.keys()].map((id) => ({ id, name: id, type: "file", etag: `v${cloud.notesWrites}` })) });
+        else return new Response(cloud.files.get(name!), { status: 200 });
+        return json({ data: {} });
+    }
     const isSearch = /[?&](q|\$filter)=/.test(url);
 
     switch (init.method ?? "GET") {
@@ -135,6 +141,14 @@ const providers: Array<{ name: string; connect: () => Promise<Sync> }> = [
             const { saveWebDavConfig, syncNotesWithWebDav } = await import("./webdav");
             saveWebDavConfig({ serverUrl: "https://dav.example.com/", folder: "Open Keep", username: "alice", password: "pw" });
             return syncNotesWithWebDav;
+        },
+    },
+    {
+        name: "kDrive",
+        connect: async () => {
+            const { saveKDriveConfig, syncNotesWithKDrive } = await import("./kdrive");
+            saveKDriveConfig({ folderUrl: "https://ksuite.infomaniak.com/1/kdrive/app/drive/2/files/3", folderName: "Notes", token: "token" });
+            return syncNotesWithKDrive;
         },
     },
 ];

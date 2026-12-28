@@ -14,6 +14,7 @@ import { Capacitor } from "@capacitor/core";
 import { useGoogleDrive } from "@/hooks/use-google-drive";
 import { useOneDrive } from "@/hooks/use-one-drive";
 import { useWebDav } from "@/hooks/use-webdav";
+import { useKDrive } from "@/hooks/use-kdrive";
 import { useDropbox } from "@/hooks/use-dropbox";
 
 import type { SortMode } from "@/lib/note-order";
@@ -45,14 +46,16 @@ const TopBar: React.FC<TopBarProps> = ({
     const oneDrive = useOneDrive();
     const dropbox = useDropbox();
     const webDav = useWebDav();
+    const kDrive = useKDrive();
 
     const activeService = React.useMemo(() => {
         if (googleDrive.isConnected) return { ...googleDrive, name: "Google Drive" };
         if (oneDrive.isConnected) return { ...oneDrive, name: "OneDrive" };
         if (dropbox.isConnected) return { ...dropbox, name: "Dropbox" };
         if (webDav.isConnected) return { ...webDav, name: "WebDAV" };
+        if (kDrive.isConnected) return { ...kDrive, name: "kDrive" };
         return null;
-    }, [googleDrive.isConnected, oneDrive.isConnected, dropbox.isConnected, webDav.isConnected, googleDrive, oneDrive, dropbox, webDav]);
+    }, [googleDrive.isConnected, oneDrive.isConnected, dropbox.isConnected, webDav.isConnected, kDrive.isConnected, googleDrive, oneDrive, dropbox, webDav, kDrive]);
 
     const [justSynced, setJustSynced] = React.useState(false);
     const justSyncedTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
