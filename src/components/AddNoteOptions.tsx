@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ListChecks, Plus, Type, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 interface AddNoteOptionsProps {
   onNewTextNote: () => void;
@@ -34,7 +35,7 @@ const AddNoteOptions: React.FC<AddNoteOptionsProps> = ({
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button
-          aria-label={open ? "Close" : "New note"}
+          aria-label={open ? t("Close") : t("New note")}
           // M3 FAB: a 56px rounded square in the tinted container colour. While
           // its menu is open it morphs into a round close button in the
           // stronger brand colour, per the M3 FAB menu pattern.
@@ -75,11 +76,11 @@ const AddNoteOptions: React.FC<AddNoteOptionsProps> = ({
       >
         <DropdownMenuItem onClick={onNewTextNote} className={cn(menuItemClass, "[animation-delay:50ms]")}>
           <Type className="h-5 w-5" aria-hidden="true" />
-          Text
+          {t("Text")}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={onNewListNote} className={menuItemClass}>
           <ListChecks className="h-5 w-5" aria-hidden="true" />
-          List
+          {t("List")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

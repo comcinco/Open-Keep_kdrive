@@ -17,6 +17,7 @@ import type { SyncResult } from "@/lib/note-storage";
 import { runCloudSync, ForceResolution, clearKeepLocalPending } from "@/lib/cloud-sync-runner";
 import { useCloudSyncState, useLastSynced } from "@/lib/cloud-sync-state";
 import { showSuccess, showError } from "@/utils/toast";
+import { t } from "@/lib/i18n";
 
 const LAST_SYNCED_KEY = "kdrive-last-synced";
 
@@ -41,7 +42,7 @@ export const useKDrive = () => {
         localStorage.removeItem(LAST_SYNCED_KEY);
         clearKeepLocalPending("kdrive");
         setLastSynced(null);
-        showSuccess("Disconnected from kDrive.");
+        showSuccess(t("Disconnected from kDrive."));
     }, [setLastSynced]);
 
     const doInternalSync = useCallback((forceResolution?: ForceResolution, cloudPayload?: string, providedPin?: string, silent: boolean = false): Promise<SyncResult> =>
@@ -49,9 +50,9 @@ export const useKDrive = () => {
             provider: "kdrive",
             label: "kDrive",
             lastSyncedKey: LAST_SYNCED_KEY,
-            successMessage: "Notes synced with kDrive!",
-            failureMessage: "kDrive sync failed.",
-            permissionMessage: "kDrive didn't allow Open Keep to use that folder. Check your access to it, then sync again.",
+            successMessage: t("Notes synced with kDrive!"),
+            failureMessage: t("kDrive sync failed."),
+            permissionMessage: t("kDrive didn't allow Open Keep to use that folder. Check your access to it, then sync again."),
             checkMasterKey: checkKDriveMasterKey,
             syncNotes: syncNotesWithKDrive,
             classifyError: (error) => {
@@ -64,7 +65,7 @@ export const useKDrive = () => {
             // An expired or deleted token won't start working on its own, so stop
             // auto-sync from retrying it: drop it and ask for a new one.
             onAuthError: () => {
-                showError("kDrive rejected the saved token. Please reconnect.");
+                showError(t("kDrive rejected the saved token. Please reconnect."));
                 clearKDriveConfig();
                 localStorage.removeItem(LAST_SYNCED_KEY);
                 setLastSynced(null);
@@ -84,19 +85,19 @@ export const useKDrive = () => {
         try {
             folderName = await probeKDrive(candidate);
         } catch (error) {
-            const message = (error as Error | undefined)?.message || "Couldn't connect to kDrive.";
+            const message = (error as Error | undefined)?.message || t("Couldn't connect to kDrive.");
             showError(message);
             return { status: "error", message };
         }
 
         saveKDriveConfig({ ...candidate, folderName });
-        showSuccess("Connected to kDrive!");
+        showSuccess(t("Connected to kDrive!"));
         return doInternalSync();
     }, [doInternalSync]);
 
     const sync = useCallback(async (forceResolution?: ForceResolution, cloudPayload?: string, providedPin?: string, silent: boolean = false): Promise<SyncResult> => {
         if (!readKDriveConfig()) {
-            showError("Please connect to kDrive first.");
+            showError(t("Please connect to kDrive first."));
             return { status: "error", message: "Not connected" };
         }
         return doInternalSync(forceResolution, cloudPayload, providedPin, silent);
@@ -111,6 +112,6 @@ export const useKDrive = () => {
         isSyncing,
         lastSynced,
         isConnected: !!config,
-        userEmail: config?.folderName ? `Folder: ${config.folderName}` : null,
+        userEmail: config?.folderName ? t("Folder: {name}", { name: config.folderName }) : null,
     }), [connect, sync, disconnect, isSyncing, lastSynced, config]);
 };

@@ -6,6 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
 import { readKDriveFolderUrl } from "@/lib/kdrive";
 import type { KDriveConnectInput } from "@/hooks/use-kdrive";
+import { t, msg } from "@/lib/i18n";
+import Trans from "@/components/Trans";
 
 interface KDriveConnectFormProps {
   onConnect: (input: KDriveConnectInput) => Promise<void>;
@@ -32,7 +34,7 @@ const KDriveConnectForm: React.FC<KDriveConnectFormProps> = ({ onConnect, onCanc
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3 border rounded-md p-4 bg-muted/50">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="kdrive-folder">Folder address</Label>
+        <Label htmlFor="kdrive-folder">{t("Folder address")}</Label>
         <Input
           id="kdrive-folder"
           type="url"
@@ -46,12 +48,11 @@ const KDriveConnectForm: React.FC<KDriveConnectFormProps> = ({ onConnect, onCanc
           autoFocus={!savedFolderUrl}
         />
         <p className="text-xs text-muted-foreground">
-          Open the folder in kDrive in your browser and copy the address. A shared link won't work, as kDrive
-          doesn't let apps save through one. Open Keep keeps its two files in this folder.
+          {t("Open the folder in kDrive in your browser and copy the address. A shared link won't work, as kDrive doesn't let apps save through one. Open Keep keeps its two files in this folder.")}
         </p>
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="kdrive-token">API token</Label>
+        <Label htmlFor="kdrive-token">{t("API token")}</Label>
         <Input
           id="kdrive-token"
           type="password"
@@ -61,26 +62,30 @@ const KDriveConnectForm: React.FC<KDriveConnectFormProps> = ({ onConnect, onCanc
           autoFocus={!!savedFolderUrl}
         />
         <p className="text-xs text-muted-foreground">
-          Create one in your{" "}
-          <a
-            href="https://manager.infomaniak.com/v3/ng/accounts/token/list"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-brand underline"
-          >
-            Infomaniak account
-          </a>{" "}
-          with only the "drive" permission. It gives access to your whole kDrive, not just this folder, and it's
-          stored on this device.
+          <Trans
+            text={msg("Create one in your <link>Infomaniak account</link> with only the \"drive\" permission. It gives access to your whole kDrive, not just this folder, and it's stored on this device.")}
+            tags={{
+              link: (text) => (
+                <a
+                  href="https://manager.infomaniak.com/v3/ng/accounts/token/list"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-brand underline"
+                >
+                  {text}
+                </a>
+              ),
+            }}
+          />
         </p>
       </div>
       <div className="flex flex-col gap-2 mt-1">
         <Button type="submit" disabled={busy || !folderUrl.trim() || !token.trim()}>
           {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Connect
+          {t("Connect")}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
-          Cancel
+          {t("Cancel")}
         </Button>
       </div>
     </form>

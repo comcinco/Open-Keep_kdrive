@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Sparkles, ArrowLeft } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { useBackToClose } from "@/hooks/use-back-to-close";
+import { t } from "@/lib/i18n";
 
 interface ChangelogDialogProps {
   /** Controlled open state; omit to let the built-in "What's New" button drive it. */
@@ -27,7 +28,7 @@ const ChangelogDialog: React.FC<ChangelogDialogProps> = ({ open, onOpenChange, s
     if (open === undefined) setInternalOpen(next);
     onOpenChange?.(next);
   };
-  const [changelogContent, setChangelogContent] = useState<string>('Loading...');
+  const [changelogContent, setChangelogContent] = useState<string>(t("Loading..."));
 
   useBackToClose(showTrigger ? "changelog" : "changelog-update", isOpen, () => setIsOpen(false));
 
@@ -38,7 +39,7 @@ const ChangelogDialog: React.FC<ChangelogDialogProps> = ({ open, onOpenChange, s
         .then((text) => setChangelogContent(text))
         .catch((error) => {
           console.error('Failed to load changelog:', error);
-          setChangelogContent('Failed to load changelog.');
+          setChangelogContent(t("Failed to load changelog."));
         });
     }
   }, [isOpen]);
@@ -48,7 +49,7 @@ const ChangelogDialog: React.FC<ChangelogDialogProps> = ({ open, onOpenChange, s
       {showTrigger && (
         <DialogTrigger asChild>
           <Button variant="outline" className="w-full justify-start">
-            <Sparkles className="h-4 w-4 mr-2" /> What's New
+            <Sparkles className="h-4 w-4 mr-2" /> {t("What's New")}
           </Button>
         </DialogTrigger>
       )}
@@ -60,9 +61,9 @@ const ChangelogDialog: React.FC<ChangelogDialogProps> = ({ open, onOpenChange, s
           <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-left px-6 pt-[max(var(--safe-area-inset-top,env(safe-area-inset-top,0px)),1.5rem)] pb-4 border-b">
             <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="touch-target shrink-0 mt-0 h-8 w-8">
               <ArrowLeft className="h-5 w-5 text-secondary" />
-              <span className="sr-only">Back</span>
+              <span className="sr-only">{t("Back")}</span>
             </Button>
-            <DialogTitle className="">What's New</DialogTitle>
+            <DialogTitle className="">{t("What's New")}</DialogTitle>
           </DialogHeader>
           <div className="flex-1 overflow-y-auto px-6 py-4">
             <div className="prose dark:prose-invert max-w-none 

@@ -32,6 +32,7 @@ import {
     validateNewPin,
     verifyAppLockPin,
 } from "@/lib/pin";
+import { t, msg } from "@/lib/i18n";
 
 interface AppLockDialogProps {
     isOpen: boolean;
@@ -88,13 +89,13 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
         setIsSettingPin(false);
         setNewPin("");
         setConfirmPin("");
-        showSuccess("App Lock PIN set successfully!");
+        showSuccess(t("App Lock PIN set successfully!"));
     };
 
     const handleChangePin = async () => {
         const lockRemaining = getLockRemainingMs();
         if (lockRemaining > 0) {
-            showError(`Too many attempts. Try again in ${formatLockRemaining(lockRemaining)}.`);
+            showError(t("Too many attempts. Try again in {time}.", { time: formatLockRemaining(lockRemaining) }));
             return;
         }
 
@@ -102,13 +103,13 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
             const state = recordFailedAttempt();
             showError(
                 state.locked
-                    ? `Too many attempts. Try again in ${formatLockRemaining(state.remainingMs)}.`
-                    : "Current PIN is incorrect"
+                    ? t("Too many attempts. Try again in {time}.", { time: formatLockRemaining(state.remainingMs) })
+                    : t("Current PIN is incorrect")
             );
             return;
         }
         clearFailedAttempts();
-        const validationError = validateNewPin(newPin, confirmPin, { currentPin, label: "New PIN" });
+        const validationError = validateNewPin(newPin, confirmPin, { currentPin });
         if (validationError) {
             showError(validationError);
             return;
@@ -122,7 +123,7 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
         setCurrentPin("");
         setNewPin("");
         setConfirmPin("");
-        showSuccess("App Lock PIN changed successfully!");
+        showSuccess(t("App Lock PIN changed successfully!"));
     };
 
     const handleToggleBiometrics = async (checked: boolean) => {
@@ -139,15 +140,15 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                     return;
                 }
             } else if (!hasAppLockPin()) {
-                showError("Please set a PIN first");
+                showError(t("Please set a PIN first"));
                 setIsSettingPin(true);
                 return;
             }
 
             try {
                 await Biometrics.verifyIdentity({
-                    reason: "Enable biometric authentication",
-                    title: "Confirm your identity",
+                    reason: t("Enable biometric authentication"),
+                    title: t("Confirm your identity"),
                     subtitle: "",
                     description: "",
                 });
@@ -162,7 +163,7 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                 }
 
                 setIsBiometricsEnabled(true);
-                showSuccess("Biometrics enabled");
+                showSuccess(t("Biometrics enabled"));
 
                 // Also enable launch lock if biometrics is enabled
                 if (!isLaunchLockEnabled) {
@@ -171,28 +172,28 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                 }
             } catch (error) {
                 console.error("Biometric verification failed", error);
-                showError("Failed to enable biometrics");
+                showError(t("Failed to enable biometrics"));
                 setIsBiometricsEnabled(false);
             }
         } else {
             await disableBiometrics();
             setIsBiometricsEnabled(false);
-            showSuccess("Biometrics disabled");
+            showSuccess(t("Biometrics disabled"));
         }
     };
 
     const handleConfirmPin = async () => {
         const lockRemaining = getLockRemainingMs();
         if (lockRemaining > 0) {
-            showError(`Too many attempts. Try again in ${formatLockRemaining(lockRemaining)}.`);
+            showError(t("Too many attempts. Try again in {time}.", { time: formatLockRemaining(lockRemaining) }));
             return;
         }
         if (!(await verifyEncryptionPin(currentPin))) {
             const state = recordFailedAttempt();
             showError(
                 state.locked
-                    ? `Too many attempts. Try again in ${formatLockRemaining(state.remainingMs)}.`
-                    : "Incorrect PIN"
+                    ? t("Too many attempts. Try again in {time}.", { time: formatLockRemaining(state.remainingMs) })
+                    : t("Incorrect PIN")
             );
             return;
         }
@@ -212,10 +213,10 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
 
             setAppLockEnabled(true);
             setIsLaunchLockEnabled(true);
-            showSuccess("Launch lock enabled");
+            showSuccess(t("Launch lock enabled"));
         } else {
             setAppLockEnabled(false);
-            showSuccess("Launch lock disabled");
+            showSuccess(t("Launch lock disabled"));
 
             // Also disable biometrics if launch lock is disabled
             if (isBiometricsEnabled) {
@@ -238,16 +239,16 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                     <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-left">
                         <Button variant="ghost" size="icon" onClick={() => setIsSettingPin(false)} className="touch-target shrink-0 mt-0 h-8 w-8">
                             <ArrowLeft className="h-5 w-5 text-secondary" />
-                            <span className="sr-only">Back</span>
+                            <span className="sr-only">{t("Back")}</span>
                         </Button>
-                        <DialogTitle>Set App Lock PIN</DialogTitle>
+                        <DialogTitle>{t("Set App Lock PIN")}</DialogTitle>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <p className="text-sm text-muted-foreground">
-                            Choose a 4-6 digit PIN to lock the app on launch. It can't be recovered: if you forget it, resetting the app deletes the notes on this device.
+                            {t("Choose a 4-6 digit PIN to lock the app on launch. It can't be recovered: if you forget it, resetting the app deletes the notes on this device.")}
                         </p>
                         <div className="flex flex-col gap-2">
-                            <Label htmlFor="new-pin">Enter PIN</Label>
+                            <Label htmlFor="new-pin">{t("Enter PIN")}</Label>
                             <Input
                                 id="new-pin"
                                 type="password"
@@ -255,12 +256,12 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                                 pattern="[0-9]*"
                                 value={newPin}
                                 onChange={(e) => setNewPin(e.target.value)}
-                                placeholder="4-6 digits"
+                                placeholder={t("4-6 digits")}
                                 maxLength={6}
                             />
                         </div>
                         <div className="flex flex-col gap-2">
-                            <Label htmlFor="confirm-pin">Confirm PIN</Label>
+                            <Label htmlFor="confirm-pin">{t("Confirm PIN")}</Label>
                             <Input
                                 id="confirm-pin"
                                 type="password"
@@ -273,12 +274,12 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                                         handleSetPin();
                                     }
                                 }}
-                                placeholder="Retype PIN"
+                                placeholder={t("Retype PIN")}
                                 maxLength={6}
                             />
                         </div>
                         <Button onClick={handleSetPin} disabled={!newPin || !confirmPin} className="w-full mt-2">
-                            Set PIN
+                            {t("Set PIN")}
                         </Button>
                     </div>
                 </>
@@ -291,16 +292,16 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                     <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-left">
                         <Button variant="ghost" size="icon" onClick={() => setIsConfirmingPin(false)} className="touch-target shrink-0 mt-0 h-8 w-8">
                             <ArrowLeft className="h-5 w-5 text-secondary" />
-                            <span className="sr-only">Back</span>
+                            <span className="sr-only">{t("Back")}</span>
                         </Button>
-                        <DialogTitle>Confirm Your PIN</DialogTitle>
+                        <DialogTitle>{t("Confirm Your PIN")}</DialogTitle>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <p className="text-sm text-muted-foreground">
-                            Enter your encryption PIN to turn on biometric unlock. It is kept in your device's secure storage so biometrics can unlock your notes.
+                            {t("Enter your encryption PIN to turn on biometric unlock. It is kept in your device's secure storage so biometrics can unlock your notes.")}
                         </p>
                         <div className="flex flex-col gap-2">
-                            <Label htmlFor="confirm-current-pin">Encryption PIN</Label>
+                            <Label htmlFor="confirm-current-pin">{t("Encryption PIN")}</Label>
                             <Input
                                 id="confirm-current-pin"
                                 type="password"
@@ -313,12 +314,12 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                                         handleConfirmPin();
                                     }
                                 }}
-                                placeholder="Enter PIN"
+                                placeholder={t("Enter PIN")}
                                 maxLength={6}
                             />
                         </div>
                         <Button onClick={handleConfirmPin} disabled={!currentPin} className="w-full mt-2">
-                            Continue
+                            {t("Continue")}
                         </Button>
                     </div>
                 </>
@@ -331,13 +332,13 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                     <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-left">
                         <Button variant="ghost" size="icon" onClick={() => setIsChangingPin(false)} className="touch-target shrink-0 mt-0 h-8 w-8">
                             <ArrowLeft className="h-5 w-5 text-secondary" />
-                            <span className="sr-only">Back</span>
+                            <span className="sr-only">{t("Back")}</span>
                         </Button>
-                        <DialogTitle>Change App Lock PIN</DialogTitle>
+                        <DialogTitle>{t("Change App Lock PIN")}</DialogTitle>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <div className="flex flex-col gap-2">
-                            <Label htmlFor="current-pin">Current PIN</Label>
+                            <Label htmlFor="current-pin">{t("Current PIN")}</Label>
                             <Input
                                 id="current-pin"
                                 type="password"
@@ -345,12 +346,12 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                                 pattern="[0-9]*"
                                 value={currentPin}
                                 onChange={(e) => setCurrentPin(e.target.value)}
-                                placeholder="Enter current PIN"
+                                placeholder={t("Enter current PIN")}
                                 maxLength={6}
                             />
                         </div>
                         <div className="flex flex-col gap-2">
-                            <Label htmlFor="new-pin">New PIN</Label>
+                            <Label htmlFor="new-pin">{t("New PIN")}</Label>
                             <Input
                                 id="new-pin"
                                 type="password"
@@ -358,12 +359,12 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                                 pattern="[0-9]*"
                                 value={newPin}
                                 onChange={(e) => setNewPin(e.target.value)}
-                                placeholder="4-6 digits"
+                                placeholder={t("4-6 digits")}
                                 maxLength={6}
                             />
                         </div>
                         <div className="flex flex-col gap-2">
-                            <Label htmlFor="confirm-pin">Confirm New PIN</Label>
+                            <Label htmlFor="confirm-pin">{t("Confirm New PIN")}</Label>
                             <Input
                                 id="confirm-pin"
                                 type="password"
@@ -376,12 +377,12 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                                         handleChangePin();
                                     }
                                 }}
-                                placeholder="Retype new PIN"
+                                placeholder={t("Retype new PIN")}
                                 maxLength={6}
                             />
                         </div>
                         <Button onClick={handleChangePin} disabled={!currentPin || !newPin || !confirmPin} className="w-full mt-2">
-                            Change PIN
+                            {t("Change PIN")}
                         </Button>
                     </div>
                 </>
@@ -393,23 +394,25 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                 <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-left">
                     <Button variant="ghost" size="icon" onClick={onClose} className="touch-target shrink-0 mt-0 h-8 w-8">
                         <ArrowLeft className="h-5 w-5 text-secondary" />
-                        <span className="sr-only">Back</span>
+                        <span className="sr-only">{t("Back")}</span>
                     </Button>
-                    <DialogTitle>App Lock & Biometrics</DialogTitle>
+                    <DialogTitle>{t("App Lock & Biometrics")}</DialogTitle>
                 </DialogHeader>
                 <div className="flex flex-col gap-6 py-4">
                     <div className="flex items-center justify-between border-b pb-4">
                         <div className="space-y-0.5">
                             <div className="flex items-center gap-2">
                                 <ShieldCheck className="w-4 h-4 text-primary" />
-                                <Label htmlFor="launch-lock">Require PIN on Launch</Label>
+                                <Label htmlFor="launch-lock">{t("Require PIN on Launch")}</Label>
                             </div>
                             <p className="text-xs text-muted-foreground">
                                 {isLaunchLockForced
-                                    ? "Always on in the browser while encryption is enabled"
+                                    ? t("Always on in the browser while encryption is enabled")
                                     : hasNativeStorage()
-                                        ? `Lock the app when it's opened, and when you come back after ${RELOCK_AFTER_MS / 1000} seconds away.${Capacitor.getPlatform() === "android" ? " Also hides notes in recent apps and blocks screenshots." : ""}`
-                                        : "Lock the app every time it is opened"}
+                                        ? t(Capacitor.getPlatform() === "android"
+                                            ? msg("Lock the app when it's opened, and when you come back after {seconds} seconds away. Also hides notes in recent apps and blocks screenshots.")
+                                            : msg("Lock the app when it's opened, and when you come back after {seconds} seconds away."), { seconds: RELOCK_AFTER_MS / 1000 })
+                                        : t("Lock the app every time it is opened")}
                             </p>
                         </div>
                         <Switch
@@ -425,10 +428,10 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                             <div className="space-y-0.5">
                                 <div className="flex items-center gap-2">
                                     <Fingerprint className="w-4 h-4 text-primary" />
-                                    <Label htmlFor="biometrics">Biometric Unlock</Label>
+                                    <Label htmlFor="biometrics">{t("Biometric Unlock")}</Label>
                                 </div>
                                 <p className="text-xs text-muted-foreground">
-                                    {isDesktopApp() ? "Use Windows Hello to unlock" : "Use FaceID or TouchID to unlock"}
+                                    {isDesktopApp() ? t("Use Windows Hello to unlock") : t("Use FaceID or TouchID to unlock")}
                                 </p>
                             </div>
                             <Switch
@@ -446,7 +449,7 @@ const AppLockDialog: React.FC<AppLockDialogProps> = ({ isOpen, onClose }) => {
                             className="w-full justify-start mt-2"
                         >
                             <Hash className="h-4 w-4 mr-2" />
-                            Change App Lock PIN
+                            {t("Change App Lock PIN")}
                         </Button>
                     )}
                 </div>

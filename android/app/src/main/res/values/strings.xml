@@ -1,14 +1,64 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Open Keep</string>
+    <string name="app_name" translatable="false">Open Keep</string>
     <string name="title_activity_main">New note</string>
-    <string name="package_name">com.jackbarkerapps.openkeep</string>
-    <string name="custom_url_scheme">com.jackbarkerapps.openkeep</string>
-    <string name="server_client_id">889284625804-5prnhudcoalopvn0ad0au449lo1bn8f8.apps.googleusercontent.com</string>
+    <string name="package_name" translatable="false">com.jackbarkerapps.openkeep</string>
+    <string name="custom_url_scheme" translatable="false">com.jackbarkerapps.openkeep</string>
+    <string name="server_client_id" translatable="false">889284625804-5prnhudcoalopvn0ad0au449lo1bn8f8.apps.googleusercontent.com</string>
     <string name="widget_note_collection_description">View a set of notes</string>
     <string name="widget_new_note_description">Quickly create new text or list notes</string>
     <string name="widget_single_note_description">Pin a specific note or list to your home screen</string>
     <string name="widget_new_note_name">New Note</string>
     <string name="widget_single_note_name">Single Note</string>
     <string name="widget_note_collection_name">Note Collection</string>
+    <string name="widget_new_note">New Note</string>
+    <string name="widget_new_list">New List</string>
+    <string name="widget_new_text_note_label">New text note</string>
+    <string name="widget_new_list_note_label">New list note</string>
+    <string name="widget_all_notes">All Notes</string>
+    <string name="widget_pinned_notes">Pinned Notes</string>
+    <string name="widget_label_filter">Label: %1$s</string>
+    <string name="widget_tap_to_configure">Tap to configure</string>
+    <string name="widget_open_to_unlock">Open Keep to unlock</string>
+    <string name="widget_no_notes_found">No notes found</string>
+    <string name="widget_not_configured">Not Configured</string>
+    <string name="widget_note_unavailable">Note Unavailable</string>
+    <string name="widget_tap_to_open">Tap to open Open Keep</string>
+    <string name="widget_untitled">Untitled</string>
+    <string name="widget_config_choose_note">Choose a note to display</string>
+    <string name="widget_config_loading">Loading notes…</string>
+    <string name="widget_config_open_app_first">Please open Open Keep first to unlock the database</string>
+    <string name="widget_config_no_notes">No notes yet. Create one first!</string>
+    <string name="widget_config_load_failed">Failed to load notes. Try again.</string>
+    <string name="widget_config_error">Error: %1$s</string>
+    <string name="widget_config_choose_notes">Choose notes to display</string>
+    <string name="widget_config_select_filter">Select a filter for this widget:</string>
+    <string name="widget_config_all_description">Show all non-archived notes</string>
+    <string name="widget_config_pinned_description">Show only pinned notes</string>
+    <string name="widget_config_save">Save</string>
+    <string name="widget_config_by_label">By Label</string>
+    <string name="widget_config_unlock_for_labels">Open the Open Keep app once to unlock your notes, then add this widget again to filter by label.</string>
+    <string name="widget_config_labels_failed">Could not load labels: %1$s</string>
+    <string name="widget_preview_remember">Remember</string>
+    <string name="widget_preview_call_mum">Call Mum</string>
+    <string name="widget_preview_shopping_list">Shopping List</string>
+    <string name="widget_preview_collection_items">- [ ] Milk\n- [ ] Eggs\n- [x] Bread</string>
+    <string name="widget_preview_single_items">This is a preview\n- [ ] Milk\n- [x] Eggs</string>
+    <string name="widget_preview_meeting_notes">Meeting notes</string>
+    <string name="widget_preview_timeline">Discuss project timeline</string>
+    <string name="widget_preview_groceries">Groceries</string>
+    <string name="widget_preview_milk">Milk</string>
+    <string name="widget_preview_eggs">Eggs</string>
+    <string name="widget_preview_books">Book recommendations</string>
+    <string name="widget_preview_book_names">The Bible, Atomic Habits</string>
+    <string name="widget_preview_oat_milk">Oat milk</string>
+    <string name="widget_preview_sourdough">Sourdough loaf</string>
+    <plurals name="widget_note_count">
+        <item quantity="one">%1$d note</item>
+        <item quantity="other">%1$d notes</item>
+    </plurals>
+    <plurals name="widget_more_items">
+        <item quantity="one">+%1$d more item</item>
+        <item quantity="other">+%1$d more items</item>
+    </plurals>
 </resources>

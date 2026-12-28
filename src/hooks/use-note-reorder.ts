@@ -18,6 +18,7 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import type { Note } from "@/types/note";
 import { noteCollision, placeNear, type DropSide } from "@/lib/note-drag";
+import { t } from "@/lib/i18n";
 
 /** Same as the card's long-press, so holding still selects and holding then moving drags. */
 export const NOTE_LONG_PRESS_MS = 500;
@@ -158,21 +159,21 @@ export function useNoteReorder({ getNote, isSelected, onSelect, onDrop }: Option
     const accessibility = useMemo(() => {
         const title = (id: string | number) => {
             const note = getNote(String(id));
-            return note?.title ? `“${note.title}”` : "untitled note";
+            return note?.title ? `“${note.title}”` : t("untitled note");
         };
         const where = (id: string | number) => {
             const ids = (dragRef.current ?? lastDrag.current)?.ids ?? [];
-            return `position ${ids.indexOf(String(id)) + 1} of ${ids.length}`;
+            return t("position {position} of {count}", { position: ids.indexOf(String(id)) + 1, count: ids.length });
         };
         const announcements: Announcements = {
-            onDragStart: ({ active }) => `Picked up ${title(active.id)}, ${where(active.id)}.`,
-            onDragOver: ({ active }) => `Moved ${title(active.id)} to ${where(active.id)}.`,
-            onDragEnd: ({ active }) => `Dropped ${title(active.id)} at ${where(active.id)}.`,
-            onDragCancel: ({ active }) => `Moving ${title(active.id)} cancelled. It is back where it was.`,
+            onDragStart: ({ active }) => t("Picked up {note}, {place}.", { note: title(active.id), place: where(active.id) }),
+            onDragOver: ({ active }) => t("Moved {note} to {place}.", { note: title(active.id), place: where(active.id) }),
+            onDragEnd: ({ active }) => t("Dropped {note} at {place}.", { note: title(active.id), place: where(active.id) }),
+            onDragCancel: ({ active }) => t("Moving {note} cancelled. It is back where it was.", { note: title(active.id) }),
         };
         const screenReaderInstructions: ScreenReaderInstructions = {
             draggable:
-                "Press Enter to open the note. To move it, press Space, use the arrow keys, then press Space to drop it or Escape to cancel.",
+                t("Press Enter to open the note. To move it, press Space, use the arrow keys, then press Space to drop it or Escape to cancel."),
         };
         return { announcements, screenReaderInstructions };
     }, [getNote]);

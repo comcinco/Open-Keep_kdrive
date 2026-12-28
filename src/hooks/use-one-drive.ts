@@ -7,6 +7,7 @@ import type { SyncResult } from "@/lib/note-storage";
 import { runCloudSync, runOAuthSuccessSync, ForceResolution, clearKeepLocalPending } from "@/lib/cloud-sync-runner";
 import { useCloudSyncState, useLastSynced } from "@/lib/cloud-sync-state";
 import { showSuccess, showError } from "@/utils/toast";
+import { t } from "@/lib/i18n";
 
 // The OneDrive client (MSAL) is a large part of the bundle and most people never
 // connect OneDrive, so it's loaded only when OneDrive is actually used.
@@ -68,7 +69,7 @@ export const useOneDrive = () => {
             // In a redirect flow, this will navigate away and reload the application natively
         } catch (error) {
             console.error("OneDrive Login failed:", error);
-            showError("Failed to connect to OneDrive.");
+            showError(t("Failed to connect to OneDrive."));
         }
     }, []);
 
@@ -77,9 +78,9 @@ export const useOneDrive = () => {
             provider: "onedrive",
             label: "OneDrive",
             lastSyncedKey: "onedrive-last-synced",
-            successMessage: "Notes synced with OneDrive!",
-            failureMessage: "OneDrive sync failed. Please reconnect.",
-            permissionMessage: "OneDrive denied Open Keep access to its folder. Disconnect OneDrive in Settings, then reconnect and allow access.",
+            successMessage: t("Notes synced with OneDrive!"),
+            failureMessage: t("OneDrive sync failed. Please reconnect."),
+            permissionMessage: t("OneDrive denied Open Keep access to its folder. Disconnect OneDrive in Settings, then reconnect and allow access."),
             prepare: async () => (await loadOneDrive()).initOneDrive(),
             checkMasterKey: async () => (await loadOneDrive()).checkOneDriveMasterKey(),
             syncNotes: async (local, options) => (await loadOneDrive()).syncNotesWithOneDrive(local, options),
@@ -99,7 +100,7 @@ export const useOneDrive = () => {
 
     const sync = useCallback(async (forceResolution?: "local" | "cloud" | "merge", cloudPayload?: string, providedPin?: string, silent: boolean = false): Promise<SyncResult> => {
         if (!userEmail) {
-            showError("Please connect to OneDrive first.");
+            showError(t("Please connect to OneDrive first."));
             return { status: "error", message: "Not connected" };
         }
         return await doInternalSync(forceResolution, cloudPayload, providedPin, silent);
@@ -113,7 +114,7 @@ export const useOneDrive = () => {
         clearKeepLocalPending("onedrive");
         setLastSynced(null);
         window.dispatchEvent(new Event("onedrive-user-updated"));
-        showSuccess("Disconnected from OneDrive.");
+        showSuccess(t("Disconnected from OneDrive."));
     }, [setLastSynced]);
 
     // Memoised so the object's identity only changes with its contents;

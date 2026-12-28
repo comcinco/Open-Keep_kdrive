@@ -11,7 +11,7 @@ import NotFound from "./pages/NotFound";
 import LockScreen from "./components/LockScreen";
 import InstallAppDialog from "./components/InstallAppDialog";
 import { Button } from "@/components/ui/button";
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
 import { checkDatabaseStatus, initializeDatabase, clearAllData, setSecureWindow, verifyEncryptionPin } from "./lib/note-storage";
 import { hasNativeStorage } from "@/lib/platform";
 import { App as CapacitorApp } from "@capacitor/app";
@@ -33,6 +33,7 @@ import { upgradeLegacyNativeKey } from "./lib/encryption-pin";
 import { syncImageEncryption } from "./lib/image-storage";
 import { shouldRelock } from "./lib/app-relock";
 import { clearExportCache } from "./lib/export-cache";
+import { t, getLanguage, subscribeLanguage } from "@/lib/i18n";
 
 const queryClient = new QueryClient();
 
@@ -53,6 +54,10 @@ const App = () => {
   const appStateRef = useRef(appState);
   useEffect(() => { appStateRef.current = appState; }, [appState]);
   const { session } = useSession();
+
+  // Changing the language redraws the notes from scratch (the key below), so no
+  // memoised card or list row keeps its old text. Settings, where it's changed, reopens.
+  const language = useSyncExternalStore(subscribeLanguage, getLanguage);
 
   // Web or the SQLCipher database (Android, iOS, desktop) decides the boot flow.
   const isNative = hasNativeStorage();
@@ -281,7 +286,7 @@ const App = () => {
   };
 
   const handleHardReset = async () => {
-    if (window.confirm("Are you sure you want to reset all app data? This will wipe your local database and settings, but any notes synced to the cloud will remain there.")) {
+    if (window.confirm(t("Are you sure you want to reset all app data? This will wipe your local database and settings, but any notes synced to the cloud will remain there."))) {
       try {
         await clearAllData();
         localStorage.clear();
@@ -293,7 +298,7 @@ const App = () => {
   };
 
   if (appState === 'loading') {
-    return <div className="min-h-screen bg-background flex items-center justify-center text-text-primary">Loading...</div>;
+    return <div className="min-h-screen bg-background flex items-center justify-center text-text-primary">{t("Loading...")}</div>;
   }
 
   // The 'setup' state is no longer used for initial load, as we auto-initialize transparently.
@@ -301,14 +306,14 @@ const App = () => {
   if (appState === 'setup') {
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4 text-center">
-        <h2 className="text-xl font-bold text-destructive mb-2">Database Error</h2>
+        <h2 className="text-xl font-bold text-destructive mb-2">{t("Database Error")}</h2>
         <p className="text-muted-foreground mb-4">
-          The app failed to initialize its local database.<br/><br/>
-          Don't worry, your notes are likely still safely stored on your device.
+          {t("The app failed to initialize its local database.")}<br/><br/>
+          {t("Don't worry, your notes are likely still safely stored on your device.")}
         </p>
         <div className="flex gap-4 mt-4">
-          <Button onClick={() => window.location.reload()}>Retry</Button>
-          <Button variant="destructive" onClick={handleHardReset}>Reset app data</Button>
+          <Button onClick={() => window.location.reload()}>{t("Retry")}</Button>
+          <Button variant="destructive" onClick={handleHardReset}>{t("Reset app data")}</Button>
         </div>
       </div>
     );
@@ -343,7 +348,7 @@ const App = () => {
 
       {/* Mount Index only when unlocked so widget deep links aren't consumed behind the lock screen. */}
       {appState === 'ready' && (
-        <TooltipProvider>
+        <TooltipProvider key={language}>
           <Sonner />
           {/* Opened from the install link, app.openkeep.net/install (lib/pwa.ts). */}
           <InstallAppDialog />

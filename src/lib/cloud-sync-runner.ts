@@ -33,6 +33,7 @@ import { mergeTagChanges, mergeTombstones, pruneTagChanges, pruneTombstones, rea
 import { withLatestPosition } from "@/lib/note-order";
 import { isSameNote, type SyncData, type SyncMergeResult, type SyncNotesOptions } from "@/lib/sync-merge";
 import type { Note } from "@/types/note";
+import { t, getLocale } from "@/lib/i18n";
 
 export type ForceResolution = "local" | "cloud" | "merge";
 
@@ -192,7 +193,7 @@ export const runCloudSync = async (
         // Answer to a pin_required prompt: this device's own PIN, not another's.
         if (pin === null && providedPin && !forceResolution) {
             if (!(await verifyEncryptionPin(providedPin))) {
-                showError("Incorrect PIN");
+                showError(t("Incorrect PIN"));
                 return pinRequired(cloudPayload ?? "");
             }
             pin = providedPin;
@@ -418,7 +419,7 @@ export const runCloudSync = async (
         // Unless the PIN changed while this sync ran: what it uploaded has the old wrap.
         if (getCloudKeyPushRevision() === keyRevision) setCloudKeyPushPending(false);
 
-        const now = new Date().toLocaleString();
+        const now = new Date().toLocaleString(getLocale());
         localStorage.setItem(adapter.lastSyncedKey, now);
         localStorage.setItem(syncStartedKey(adapter.provider), String(syncStartedAt));
         adapter.onSynced(now);
@@ -433,7 +434,7 @@ export const runCloudSync = async (
             // notes back, under whichever key the DB now has.
             if (!(await restoreLocalNotes(restoreOnFailure, logTag))) {
                 unrestoredNotes = restoreOnFailure;
-                showError("Sync failed and your local notes couldn't be saved back yet. Keep the app open and sync again.");
+                showError(t("Sync failed and your local notes couldn't be saved back yet. Keep the app open and sync again."));
             }
         }
         const message = (error as Error)?.message || "";
@@ -444,7 +445,7 @@ export const runCloudSync = async (
         }
         // Check for local DB errors first — don't confuse them with cloud issues
         if (isLocalDatabaseError(message)) {
-            if (!silent) showError("Local database access failed. Notes are safe — please restart the app.");
+            if (!silent) showError(t("Local database access failed. Notes are safe — please restart the app."));
             return { status: "error", message: "Local database access failed" };
         }
         if (kind === "permission") {
@@ -455,11 +456,11 @@ export const runCloudSync = async (
         if (kind === "auth") {
             console.warn(`${adapter.label} sync needs re-authentication:`, error);
             if (adapter.onAuthError) return adapter.onAuthError(silent);
-            if (!silent) showError(`${adapter.label} session expired. Please reconnect.`);
+            if (!silent) showError(t("{service} session expired. Please reconnect.", { service: adapter.label }));
             return { status: "error", message: "Auth required" };
         }
         if (isDecryptError(message)) {
-            if (!silent) showError("Cloud notes could not be decrypted. They may be locked with an old, unknown key.");
+            if (!silent) showError(t("Cloud notes could not be decrypted. They may be locked with an old, unknown key."));
             try {
                 const cloudKey = await adapter.checkMasterKey();
                 if (cloudKey.payload) {

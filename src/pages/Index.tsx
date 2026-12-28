@@ -50,6 +50,7 @@ import { useMcpBridge } from "@/hooks/use-mcp-bridge";
 import { recordTagChange, recordTombstone } from "@/lib/tombstones";
 import { CLOUD_SYNC_REQUESTED_EVENT } from "@/lib/cloud-sync-state";
 import LaunchCard from "@/components/LaunchCard";
+import { t, tn, takeReopenSettings } from "@/lib/i18n";
 
 // How long a note sits in the Bin (isDeleted) before it's hard-removed, either
 // by the auto-cleanup sweep below or by a manual "Delete Forever". Manual
@@ -74,7 +75,7 @@ const downloadNotesZip = async (notesToExport: Note[]): Promise<boolean> => {
   ]);
   const zip = new JSZip();
   await addNotesToZip(zip, notesToExport);
-  return saveFile(await zip.generateAsync({ type: "blob" }), "notes_export.zip", [{ name: "Zip archive", extensions: ["zip"] }]);
+  return saveFile(await zip.generateAsync({ type: "blob" }), "notes_export.zip", [{ name: t("Zip archive"), extensions: ["zip"] }]);
 };
 
 const BIN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -110,7 +111,7 @@ const Index = () => {
   });
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [isSheetOpen, setIsSheetOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(takeReopenSettings);
   const [isEditLabelsOpen, setIsEditLabelsOpen] = useState(false);
   const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(new Set());
   const [exitingNoteIds, setExitingNoteIds] = useState<Set<string>>(new Set());
@@ -176,10 +177,10 @@ const Index = () => {
 
   const getHeaderContent = () => {
     if (selectedTag === "archive") {
-      return <span className="text-header-foreground">Archive</span>;
+      return <span className="text-header-foreground">{t("Archive")}</span>;
     }
     if (selectedTag === "bin") {
-      return <span className="text-header-foreground">Bin</span>;
+      return <span className="text-header-foreground">{t("Bin")}</span>;
     }
     if (selectedTag) {
       return <span className="text-header-foreground truncate max-w-[150px]">{selectedTag}</span>;
@@ -303,7 +304,7 @@ const Index = () => {
     const binnedCount = notes.length - exportableNotes.length;
 
     if (exportableNotes.length === 0) {
-      showError("No notes to export");
+      showError(t("No notes to export"));
       return;
     }
 
@@ -312,8 +313,8 @@ const Index = () => {
     // storage-full toast, where the user is trying to rescue their data.
     showSuccess(
       binnedCount > 0
-        ? `Exported all notes (${binnedCount} in the bin were not included)`
-        : "Exported all notes"
+        ? t("Exported all notes ({binnedCount} in the bin were not included)", { binnedCount })
+        : t("Exported all notes")
     );
   };
 
@@ -325,15 +326,15 @@ const Index = () => {
     } catch (error) {
       console.error("Failed to save note:", error);
       if (error instanceof Error && error.message.includes("Browser storage is full")) {
-        showError("Storage is full. Your change was not saved.", {
+        showError(t("Storage is full. Your change was not saved."), {
           action: {
-            label: 'Export All',
+            label: t("Export All"),
             onClick: () => handleExportAllNotes()
           },
           duration: 10000
         });
       } else {
-        showError("Failed to save note. Your change was not persisted.");
+        showError(t("Failed to save note. Your change was not persisted."));
       }
       // Revert: reload notes from truth to undo optimistic UI
       try {
@@ -355,7 +356,7 @@ const Index = () => {
       triggerEditAutoSync();
     } catch (error) {
       console.error("Failed to delete note:", error);
-      showError("Failed to delete note.");
+      showError(t("Failed to delete note."));
       // Revert: reload notes from truth
       try {
         const truthNotes = await loadNotes();
@@ -514,7 +515,7 @@ const Index = () => {
         if (syncResult && syncResult.status === "success") {
           const loadedNotes = await loadNotes(); // Reload local notes after sync
           setNotes(loadedNotes);
-          showSuccess(`Synced with ${activeService.name}`);
+          showSuccess(t("Synced with {name}", { name: activeService.name }));
         } else if (syncResult && syncResult.status === "conflict") {
           // Open Sync Dialog to handle conflict
           window.dispatchEvent(new CustomEvent("open-sync-conflict", {
@@ -751,9 +752,9 @@ const Index = () => {
         return next;
       });
       if (updatedNote.isArchived) {
-        showSuccess("Note archived", {
+        showSuccess(t("Note archived"), {
           action: {
-            label: "Undo",
+            label: t("Undo"),
             onClick: async () => {
               const restoredNote = { ...note, isArchived: false, updatedAt: Date.now() };
               setNotes((prevNotes) =>
@@ -764,9 +765,9 @@ const Index = () => {
           }
         });
       } else {
-        showSuccess("Note unarchived", {
+        showSuccess(t("Note unarchived"), {
           action: {
-            label: "Undo",
+            label: t("Undo"),
             onClick: async () => {
               const restoredNote = { ...note, isArchived: true, updatedAt: Date.now() };
               setNotes((prevNotes) =>
@@ -785,7 +786,7 @@ const Index = () => {
     if (!note) return;
 
     if (note.isDeleted && note.deletedAt && Date.now() - note.deletedAt < BIN_RETENTION_MS) {
-      showError("Notes in the Bin are deleted automatically after 30 days.");
+      showError(t("Notes in the Bin are deleted automatically after 30 days."));
       return;
     }
 
@@ -804,7 +805,7 @@ const Index = () => {
           next.delete(id);
           return next;
         });
-        showSuccess("Note permanently deleted");
+        showSuccess(t("Note permanently deleted"));
       }, 320);
     } else {
       // Soft Delete
@@ -827,9 +828,9 @@ const Index = () => {
           next.delete(id);
           return next;
         });
-        showSuccess("Note moved to Bin", {
+        showSuccess(t("Note moved to Bin"), {
           action: {
-            label: "Undo",
+            label: t("Undo"),
             onClick: async () => {
               const restoredNote: Note = {
                 ...note,
@@ -873,7 +874,7 @@ const Index = () => {
         next.delete(id);
         return next;
       });
-      showSuccess("Note restored");
+      showSuccess(t("Note restored"));
     }, 320);
   };
 
@@ -977,7 +978,7 @@ const Index = () => {
     const changes = planMove(notes, sortMode, visibleIds, movedId);
     if (sortMode !== "custom") {
       setSortMode("custom");
-      showSuccess("Sorted by your custom order");
+      showSuccess(t("Sorted by your custom order"));
     }
     if (changes.size === 0) return;
     const now = Date.now();
@@ -1089,7 +1090,7 @@ const Index = () => {
     // this write and leave the new note out of the list. Read again after it.
     if (Capacitor.isNativePlatform()) void refreshNotesFromDb();
     if (isEditorOpen) {
-      showSuccess("Shared text saved as a new note");
+      showSuccess(t("Shared text saved as a new note"));
       return;
     }
     containerTransform.reset();
@@ -1186,9 +1187,9 @@ const Index = () => {
         ids.forEach(id => next.delete(id));
         return next;
       });
-      showSuccess(selectedNotes.length === 1 ? "Note archived" : `${selectedNotes.length} notes archived`, {
+      showSuccess(selectedNotes.length === 1 ? t("Note archived") : t("{count} notes archived", { count: selectedNotes.length }), {
         action: {
-          label: "Undo",
+          label: t("Undo"),
           onClick: async () => {
             const undoTime = Date.now();
             const restoredNotes = archivedSnapshot.map(n => ({
@@ -1241,9 +1242,9 @@ const Index = () => {
         ids.forEach(id => next.delete(id));
         return next;
       });
-      showSuccess(selectedNotes.length === 1 ? "Note unarchived" : `${selectedNotes.length} notes unarchived`, {
+      showSuccess(selectedNotes.length === 1 ? t("Note unarchived") : t("{count} notes unarchived", { count: selectedNotes.length }), {
         action: {
-          label: "Undo",
+          label: t("Undo"),
           onClick: async () => {
             const undoTime = Date.now();
             const restoredNotes = unarchivedSnapshot.map(n => ({
@@ -1299,12 +1300,12 @@ const Index = () => {
             eligibleIds.forEach(id => next.delete(id));
             return next;
           });
-          showSuccess(eligibleIds.length === 1 ? "Note permanently deleted" : "Notes permanently deleted");
+          showSuccess(eligibleIds.length === 1 ? t("Note permanently deleted") : t("Notes permanently deleted"));
         }, 320);
       }
 
       if (blockedCount > 0) {
-        showError(`${blockedCount} note${blockedCount === 1 ? "" : "s"} can't be deleted yet — the Bin removes notes automatically after 30 days.`);
+        showError(tn(blockedCount, "{count} note can't be deleted yet — the Bin removes notes automatically after 30 days.", "{count} notes can't be deleted yet — the Bin removes notes automatically after 30 days."));
       }
     } else {
       const ids = Array.from(selectedNoteIds);
@@ -1342,9 +1343,9 @@ const Index = () => {
           ids.forEach(id => next.delete(id));
           return next;
         });
-        showSuccess(selectedNotes.length === 1 ? "Note moved to Bin" : `${selectedNotes.length} notes moved to Bin`, {
+        showSuccess(selectedNotes.length === 1 ? t("Note moved to Bin") : t("{count} notes moved to Bin", { count: selectedNotes.length }), {
           action: {
-            label: "Undo",
+            label: t("Undo"),
             onClick: async () => {
               const undoTime = Date.now();
               const restoredNotes = deletedSnapshot.map(n => ({
@@ -1404,14 +1405,14 @@ const Index = () => {
         ids.forEach(id => next.delete(id));
         return next;
       });
-      showSuccess("Notes restored");
+      showSuccess(t("Notes restored"));
     }, 320);
   };
 
   const handleBulkExport = async () => {
     if (!await downloadNotesZip(notes.filter((n) => selectedNoteIds.has(n.id)))) return;
     handleClearSelection();
-    showSuccess("Exported notes");
+    showSuccess(t("Exported notes"));
   };
 
   // Handle Esc key to clear selection
@@ -1550,14 +1551,14 @@ const Index = () => {
 
     // Check if it already exists
     if (uniqueTags.includes(tag)) {
-      showSuccess(`Label "${tag}" already exists`);
+      showSuccess(t("Label \"{tag}\" already exists", { tag }));
       return;
     }
 
     // Recorded so re-creating a label deleted earlier (here or elsewhere) sticks (C1-19)
     recordTagChange(tag, false);
     setCustomTags(prev => [...prev, tag]);
-    showSuccess(`Label "${tag}" created`);
+    showSuccess(t("Label \"{tag}\" created", { tag }));
   };
 
   // Quietly adds or removes one label from the list, recording it for sync like any
@@ -1597,7 +1598,7 @@ const Index = () => {
           {isRefreshing ? (
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
           ) : (
-            <span className="text-sm text-muted-foreground font-medium">Pull to sync</span>
+            <span className="text-sm text-muted-foreground font-medium">{t("Pull to sync")}</span>
           )}
         </div>
       )}
@@ -1609,8 +1610,8 @@ const Index = () => {
         <LaunchCard />
         {dbUnavailable && isWebReadFailed() && (
           <div className="bg-destructive/15 border border-destructive/30 rounded-lg p-4 mb-4 text-sm text-destructive">
-            <p className="font-semibold mb-1">Local notes storage is unreadable</p>
-            <p>Your notes could not be loaded. A backup of the corrupt data has been quarantined.</p>
+            <p className="font-semibold mb-1">{t("Local notes storage is unreadable")}</p>
+            <p>{t("Your notes could not be loaded. A backup of the corrupt data has been quarantined.")}</p>
             <Button
               variant="outline"
               size="sm"
@@ -1628,19 +1629,19 @@ const Index = () => {
                 }
               }}
             >
-              Download backup copy
+              {t("Download backup copy")}
             </Button>
           </div>
         )}
         {dbUnavailable && !isWebReadFailed() && (
           <div className="bg-destructive/15 border border-destructive/30 rounded-lg p-4 mb-4 text-sm text-destructive">
-            <p className="font-semibold mb-1">Unable to read notes</p>
-            <p>Your notes have not been deleted. Cloud sync is paused. Please restart the app. Do not use &quot;Reset&quot; or &quot;Forgot PIN&quot;.</p>
+            <p className="font-semibold mb-1">{t("Unable to read notes")}</p>
+            <p>{t("Your notes have not been deleted. Cloud sync is paused. Please restart the app. Do not use \"Reset\" or \"Forgot PIN\".")}</p>
           </div>
         )}
         {selectedTag === "bin" && (
           <div className="text-center italic text-muted-foreground mb-4">
-            Notes in the bin will be deleted after 30 days.
+            {t("Notes in the bin will be deleted after 30 days.")}
           </div>
         )}
 
@@ -1686,9 +1687,9 @@ const Index = () => {
         {!isLoading && showPinnedSections ? (
           <div className="pt-4 space-y-6 w-full">
             {pinnedNotes.length > 0 && (
-              <section aria-label="Pinned notes">
+              <section aria-label={t("Pinned notes")}>
                 <h2 className="text-label-sm uppercase text-muted-foreground px-2 mb-2 select-none">
-                  PINNED
+                  {t("PINNED")}
                 </h2>
                 <div
                   ref={pinnedGridRef}
@@ -1727,9 +1728,9 @@ const Index = () => {
               </section>
             )}
             {otherNotes.length > 0 && (
-              <section aria-label="Other notes">
+              <section aria-label={t("Other notes")}>
                 <h2 className="text-label-sm uppercase text-muted-foreground px-2 mb-2 select-none">
-                  OTHERS
+                  {t("OTHERS")}
                 </h2>
                 <div
                   ref={otherGridRef}
@@ -1862,7 +1863,7 @@ const Index = () => {
             if (wasTrimmed) anyTrimmed = true;
           }
           if (anyTrimmed) {
-            showSuccess("Imported notes were trimmed to fit length limits.");
+            showSuccess(t("Imported notes were trimmed to fit length limits."));
             // Reload notes to reflect trimmed state
             try {
               const truthNotes = await loadNotes();
@@ -1905,7 +1906,7 @@ const Index = () => {
             </Button>
           </SheetTrigger>
           <SheetContent side="left" className="w-64 p-0 bg-sidebar dark:bg-sidebar text-sidebar-foreground border-r-sidebar-border pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))] flex flex-col" aria-describedby={undefined}>
-            <SheetTitle className="sr-only">Navigation menu</SheetTitle>
+            <SheetTitle className="sr-only">{t("Navigation menu")}</SheetTitle>
             <div className="p-4 text-2xl font-bold text-sidebar-primary flex items-center shrink-0">
               <Lightbulb className="mr-2 h-6 w-6 text-highlight" fill="currentColor" />
               <span className="text-header-foreground">Keep</span>

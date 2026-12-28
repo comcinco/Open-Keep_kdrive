@@ -59,6 +59,7 @@ export interface StoredNote {
 
 export interface WidgetOptions {
   theme: "system" | "light" | "dark";
+  language: "en" | "es";
   sort: "recent" | "alphabetical";
 }
 

@@ -45,7 +45,7 @@ fun NewNoteButton(context: Context, palette: WidgetPalette) {
             palette.Icon(
                 drawable = R.drawable.ic_widget_fab_plus,
                 colorId = R.color.widget_fab_icon,
-                contentDescription = "New note",
+                contentDescription = context.getString(R.string.widget_new_note),
                 modifier = GlanceModifier.size(24.dp)
             )
         }

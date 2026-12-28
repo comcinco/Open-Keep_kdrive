@@ -6,6 +6,8 @@ import { isCloudCopyCurrent, parseSyncData, serializeSyncData, type CloudNotes }
 import { emptySyncData, mergeSyncData, takeSide, type SyncData, type SyncMergeResult, type SyncNotesOptions } from "@/lib/sync-merge";
 import { isDesktopApp } from "@/lib/platform";
 import { findHeader, nativeResponseBody } from "@/lib/webdav";
+import { t } from "@/lib/i18n";
+import { UserFacingError } from "@/lib/user-facing-error";
 
 /**
  * Infomaniak kDrive sync, through its REST API (developer.infomaniak.com) with an
@@ -79,17 +81,17 @@ export const parseFolderUrl = (input: string): KDriveFolder => {
     try {
         url = new URL(input.trim());
     } catch {
-        throw new Error("Paste the folder's full address from kDrive. It starts with https://");
+        throw new Error(t("Paste the folder's full address from kDrive. It starts with https://"));
     }
     if (url.protocol !== "https:" || !/(^|\.)infomaniak\.com$/.test(url.hostname)) {
-        throw new Error("That isn't a kDrive address. Open the folder in kDrive in your browser and copy its address.");
+        throw new Error(t("That isn't a kDrive address. Open the folder in kDrive in your browser and copy its address."));
     }
     if (url.pathname.includes("/app/share/")) {
-        throw new Error("That's a shared link, which kDrive only lets apps read. Open the folder in kDrive and copy its address instead.");
+        throw new Error(t("That's a shared link, which kDrive only lets apps read. Open the folder in kDrive and copy its address instead."));
     }
     const match = /\/app\/drive\/(\d+)\/(?:[a-z-]+\/)+(\d+)\/?$/.exec(url.pathname);
     if (!match) {
-        throw new Error("That address doesn't point to a folder. Open the folder in kDrive and copy its address.");
+        throw new Error(t("That address doesn't point to a folder. Open the folder in kDrive and copy its address."));
     }
     return { driveId: match[1], folderId: match[2] };
 };
@@ -153,7 +155,7 @@ const kDriveRequest = async (
         const response = await send(url, { method, headers, body: options.body, cache: "no-store", credentials: "omit" });
         return { status: response.status, body: await response.text() };
     } catch (error) {
-        throw new Error("Couldn't reach kDrive. Check your connection.", { cause: error });
+        throw new UserFacingError(t("Couldn't reach kDrive. Check your connection."), { cause: error });
     }
 };
 
@@ -240,13 +242,13 @@ const uploadFile = async (
 export const probeKDrive = async (config: Pick<KDriveConfig, "folderUrl" | "token">): Promise<string> => {
     const { driveId, folderId, token } = connectionFor(config);
     const response = await kDriveRequest(token, "GET", `/3/drive/${driveId}/files/${folderId}?with=capabilities`);
-    if (response.status === 401) throw new Error("kDrive didn't accept that token. Check it has the \"drive\" permission and belongs to this kDrive.");
-    if (response.status === 403) throw new Error("That token isn't allowed to use this folder.");
-    if (response.status === 404) throw new Error("Couldn't find that folder in your kDrive.");
-    if (!isOk(response.status)) throw new Error(`kDrive answered with an error (${response.status}).`);
+    if (response.status === 401) throw new Error(t("kDrive didn't accept that token. Check it has the \"drive\" permission and belongs to this kDrive."));
+    if (response.status === 403) throw new Error(t("That token isn't allowed to use this folder."));
+    if (response.status === 404) throw new Error(t("Couldn't find that folder in your kDrive."));
+    if (!isOk(response.status)) throw new Error(t("kDrive answered with an error ({status}).", { status: response.status }));
     const { data } = JSON.parse(response.body) as { data: KDriveFile & { capabilities?: { can_upload?: boolean } } };
-    if (data.type !== "dir") throw new Error("That address is a file. Open a folder in kDrive and copy its address.");
-    if (data.capabilities?.can_upload === false) throw new Error("You can't add files to that folder. Choose another one.");
+    if (data.type !== "dir") throw new Error(t("That address is a file. Open a folder in kDrive and copy its address."));
+    if (data.capabilities?.can_upload === false) throw new Error(t("You can't add files to that folder. Choose another one."));
     return data.name;
 };
 
@@ -378,13 +380,12 @@ export const syncNotesWithKDrive = async (
 /** A message worth showing the user for errors the generic "sync failed" would hide. */
 export const describeKDriveError = (error: unknown): string | null => {
     if (error instanceof KDriveChangedError) {
-        return "Another device kept changing your notes during sync. Try again in a moment.";
+        return t("Another device kept changing your notes during sync. Try again in a moment.");
     }
     if (error instanceof KDriveHttpError) {
-        if (error.status === 404) return "Couldn't find the folder in your kDrive. Reconnect and choose another one.";
-        if (error.status === 429) return "kDrive is getting too many requests. Try again in a minute.";
+        if (error.status === 404) return t("Couldn't find the folder in your kDrive. Reconnect and choose another one.");
+        if (error.status === 429) return t("kDrive is getting too many requests. Try again in a minute.");
         return null;
     }
-    const message = (error as Error | undefined)?.message ?? "";
-    return message.startsWith("Couldn't reach kDrive") ? message : null;
+    return error instanceof UserFacingError ? error.message : null;
 };

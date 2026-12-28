@@ -75,6 +75,7 @@ import { handleImagePaste, PASTE_DENIED_MESSAGE, type PastedImages } from "@/lib
 import { plainTextToHtml, htmlToPlainText, serializeNoteToMarkdown } from "@/utils/note-markdown-format";
 import { copyWithTextarea, noteToPlainText } from "@/utils/note-plain-text";
 import { useBackToClose } from "@/hooks/use-back-to-close";
+import { t } from "@/lib/i18n";
 
 interface NoteEditorProps {
     isOpen: boolean;
@@ -251,7 +252,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             // OPENKEEP-H.
             StarterKit.configure({ link: false }),
             Placeholder.configure({
-                placeholder: 'Take a note...',
+                placeholder: t("Take a note..."),
             }),
             CustomLink.configure(LINK_OPTIONS),
             CharacterCount.configure({ limit: BODY_MAX }),
@@ -707,7 +708,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     // Shared by the image picker and pasting an image into the body.
     const addImageFiles = async (files: File[]) => {
         const room = IMAGES_PER_NOTE_MAX - images.length;
-        if (files.length > room) toast.error(`Maximum ${IMAGES_PER_NOTE_MAX} images per note`);
+        if (files.length > room) toast.error(t("Maximum {max} images per note", { max: IMAGES_PER_NOTE_MAX }));
         for (const file of files.slice(0, Math.max(room, 0))) {
             try {
                 const path = await saveImage(file);
@@ -715,14 +716,14 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 setImages(prev => [...prev, path]);
                 setImageSrcs(prev => ({ ...prev, [path]: src }));
             } catch {
-                toast.error('Failed to add image');
+                toast.error(t("Failed to add image"));
             }
         }
     };
 
     const handlePastedImages = ({ files, denied }: PastedImages) => {
         if (files.length > 0) void addImageFiles(files);
-        else if (denied) toast.error(PASTE_DENIED_MESSAGE);
+        else if (denied) toast.error(t(PASTE_DENIED_MESSAGE));
     };
     // eslint-disable-next-line react-hooks/refs -- latest-value ref: the editor's paste handler is created once
     pastedImagesRef.current = handlePastedImages;
@@ -768,7 +769,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     const distplayTags = Array.from(new Set([...availableTags, ...currentTagList])).sort();
 
     const handleExport = async () => {
-        const filename = (title.trim() || "Untitled").replace(/[<>:"/\\|?*]/g, '_') + ".md";
+        const filename = (title.trim() || t("Untitled")).replace(/[<>:"/\\|?*]/g, '_') + ".md";
 
         // Export the same self-describing format the bulk exports use, so a
         // re-import restores tags, pin/archive state and timestamps.
@@ -786,17 +787,17 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 });
 
                 await Share.share({
-                    title: 'Export Note',
-                    text: 'Exporting note',
+                    title: t("Export Note"),
+                    text: t("Exporting note"),
                     url: result.uri,
-                    dialogTitle: 'Export Note'
+                    dialogTitle: t("Export Note")
                 });
 
-                toast.success(`Note exported`);
+                toast.success(t("Note exported"));
 
             } catch (error) {
                 console.error("Error exporting note:", error);
-                toast.error("Failed to export note");
+                toast.error(t("Failed to export note"));
             }
         } else {
             // Web: a download. Desktop: a Save As dialog.
@@ -804,11 +805,11 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 const { saveFile } = await import("@/lib/save-file");
                 const blob = new Blob([exportData], { type: "text/markdown" });
                 if (await saveFile(blob, filename, [{ name: "Markdown", extensions: ["md"] }]) && isDesktopApp()) {
-                    toast.success("Note exported");
+                    toast.success(t("Note exported"));
                 }
             } catch (error) {
                 console.error("Error exporting note:", error);
-                toast.error("Failed to export note");
+                toast.error(t("Failed to export note"));
             }
         }
     };
@@ -820,34 +821,34 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     const handleCopyText = async () => {
         const text = noteToPlainText(buildNoteFromState());
         if (!text) {
-            toast.error("Nothing to copy");
+            toast.error(t("Nothing to copy"));
             return;
         }
         try {
             await navigator.clipboard.writeText(text);
-            toast.success("Copied to clipboard");
+            toast.success(t("Copied to clipboard"));
             return;
         } catch (error) {
             console.warn("Clipboard API refused, trying the older copy:", error);
         }
         if (copyWithTextarea(text)) {
-            toast.success("Copied to clipboard");
+            toast.success(t("Copied to clipboard"));
         } else {
-            toast.error("Couldn't copy the note");
+            toast.error(t("Couldn't copy the note"));
         }
     };
 
     const handleShareText = async () => {
         const text = noteToPlainText(buildNoteFromState());
         if (!text) {
-            toast.error("Nothing to share");
+            toast.error(t("Nothing to share"));
             return;
         }
         const shareTitle = title.trim() || undefined;
         try {
             if (Capacitor.isNativePlatform()) {
                 expectExternalActivity();
-                await Share.share({ title: shareTitle, text, dialogTitle: "Share note" });
+                await Share.share({ title: shareTitle, text, dialogTitle: t("Share note") });
             } else {
                 await navigator.share({ title: shareTitle, text });
             }
@@ -856,7 +857,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             const message = error instanceof Error ? error.message : String(error);
             if (/cancel|abort/i.test(message) || (error instanceof DOMException && error.name === "AbortError")) return;
             console.error("Error sharing note:", error);
-            toast.error("Couldn't share the note");
+            toast.error(t("Couldn't share the note"));
         }
     };
 
@@ -876,9 +877,9 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             const savedNote = buildNoteFromState({ isArchived: newState });
             saveFromEditor(savedNote);
             if (newState) {
-                showSuccess("Note archived", {
+                showSuccess(t("Note archived"), {
                     action: {
-                        label: "Undo",
+                        label: t("Undo"),
                         onClick: async () => {
                             const unarchivedNote = {
                                 ...savedNote,
@@ -890,9 +891,9 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     }
                 });
             } else {
-                showSuccess("Note unarchived", {
+                showSuccess(t("Note unarchived"), {
                     action: {
-                        label: "Undo",
+                        label: t("Undo"),
                         onClick: async () => {
                             const rearchivedNote = {
                                 ...savedNote,
@@ -923,10 +924,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                         onClick={() => editor.chain().focus().toggleBold().run()}
                     >
                         <Bold className="h-4 w-4" />
-                        <span className="sr-only">Bold</span>
+                        <span className="sr-only">{t("Bold")}</span>
                     </Button>
                 </TooltipTrigger>
-                <TooltipContent><p>Bold</p></TooltipContent>
+                <TooltipContent><p>{t("Bold")}</p></TooltipContent>
             </Tooltip>
 
             <Tooltip>
@@ -938,10 +939,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                         onClick={() => editor.chain().focus().toggleItalic().run()}
                     >
                         <Italic className="h-4 w-4" />
-                        <span className="sr-only">Italic</span>
+                        <span className="sr-only">{t("Italic")}</span>
                     </Button>
                 </TooltipTrigger>
-                <TooltipContent><p>Italic</p></TooltipContent>
+                <TooltipContent><p>{t("Italic")}</p></TooltipContent>
             </Tooltip>
 
             <Tooltip>
@@ -953,10 +954,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                         onClick={() => editor.chain().focus().toggleUnderline().run()}
                     >
                         <Underline className="h-4 w-4" />
-                        <span className="sr-only">Underline</span>
+                        <span className="sr-only">{t("Underline")}</span>
                     </Button>
                 </TooltipTrigger>
-                <TooltipContent><p>Underline</p></TooltipContent>
+                <TooltipContent><p>{t("Underline")}</p></TooltipContent>
             </Tooltip>
         </>
     ) : null;
@@ -984,7 +985,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                         }}
                     >
                         <X className="h-6 w-6" />
-                        <span className="sr-only">Close</span>
+                        <span className="sr-only">{t("Close")}</span>
                     </button>
                     <img src={fullscreenImageSrc} alt="" className="max-w-full max-h-full object-contain" />
                 </div>,
@@ -1007,8 +1008,8 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     } as React.CSSProperties}
                     onOpenAutoFocus={(e) => e.preventDefault()}
                 >
-                    <DialogTitle className="sr-only">Edit Note</DialogTitle>
-                    <DialogDescription className="sr-only">Note editor modal</DialogDescription>
+                    <DialogTitle className="sr-only">{t("Edit Note")}</DialogTitle>
+                    <DialogDescription className="sr-only">{t("Note editor modal")}</DialogDescription>
 
                     {/* Header */}
                     <div className="flex justify-between items-center p-2 border-b border-border shrink-0">
@@ -1017,10 +1018,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                             <TooltipTrigger asChild>
                                 <Button variant="ghost" size="icon" onClick={handleCloseEditor}>
                                     <ArrowLeft className="h-5 w-5 text-secondary" />
-                                    <span className="sr-only">Back</span>
+                                    <span className="sr-only">{t("Back")}</span>
                                 </Button>
                             </TooltipTrigger>
-                            <TooltipContent><p>Back</p></TooltipContent>
+                            <TooltipContent><p>{t("Back")}</p></TooltipContent>
                         </Tooltip>
 
                         <div className="flex gap-2">
@@ -1038,10 +1039,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                         className={isPinned ? "text-highlight" : "text-secondary"}
                                     >
                                         <Pin className={`h-5 w-5 ${isPinned ? "fill-highlight" : ""}`} />
-                                        <span className="sr-only">{isPinned ? "Unpin" : "Pin"}</span>
+                                        <span className="sr-only">{isPinned ? t("Unpin") : t("Pin")}</span>
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent><p>{isPinned ? "Unpin" : "Pin"}</p></TooltipContent>
+                                <TooltipContent><p>{isPinned ? t("Unpin") : t("Pin")}</p></TooltipContent>
                             </Tooltip>
 
                             <Tooltip>
@@ -1055,10 +1056,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                         className={reminder ? "text-highlight" : "text-secondary"}
                                     >
                                         <Bell className={`h-5 w-5 ${reminder ? "fill-highlight" : ""}`} />
-                                        <span className="sr-only">{reminder ? "Edit reminder" : "Set reminder"}</span>
+                                        <span className="sr-only">{reminder ? t("Edit reminder") : t("Set reminder")}</span>
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent><p>{reminder ? "Edit reminder" : "Set reminder"}</p></TooltipContent>
+                                <TooltipContent><p>{reminder ? t("Edit reminder") : t("Set reminder")}</p></TooltipContent>
                             </Tooltip>
 
                             <Tooltip>
@@ -1071,10 +1072,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                         className={isArchived ? "text-highlight" : "text-secondary"}
                                     >
                                         <Archive className="h-5 w-5" />
-                                        <span className="sr-only">{isArchived ? "Unarchive" : "Archive"}</span>
+                                        <span className="sr-only">{isArchived ? t("Unarchive") : t("Archive")}</span>
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent><p>{isArchived ? "Unarchive" : "Archive"}</p></TooltipContent>
+                                <TooltipContent><p>{isArchived ? t("Unarchive") : t("Archive")}</p></TooltipContent>
                             </Tooltip>
                         </div>
                     </div>
@@ -1109,7 +1110,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                     <img src={imageSrcs[path]} alt="" className="w-full h-full object-contain bg-note-editor-background dark:bg-note-editor-background" />
                                 ) : (
                                     // Unreadable (missing or undecryptable). Still shown, so it can be removed.
-                                    <div className="w-full h-32 flex items-center justify-center bg-muted text-muted-foreground" role="img" aria-label="Image unavailable">
+                                    <div className="w-full h-32 flex items-center justify-center bg-muted text-muted-foreground" role="img" aria-label={t("Image unavailable")}>
                                         <ImageIcon className="h-8 w-8" />
                                     </div>
                                 )}
@@ -1119,7 +1120,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                             e.stopPropagation();
                                             await removeImage(path);
                                         }}
-                                        aria-label="Remove image"
+                                        aria-label={t("Remove image")}
                                         className="group/remove absolute top-0 right-0 h-12 w-12 flex items-start justify-end p-2"
                                     >
                                         <span className="bg-scrim/50 group-hover/remove:bg-scrim/70 rounded-full p-1.5 text-on-scrim transition-colors">
@@ -1137,7 +1138,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                         {imageSrcs[path] ? (
                                             <img src={imageSrcs[path]} alt="" className="w-full h-full object-cover" />
                                         ) : (
-                                            <div className="w-full h-full flex items-center justify-center bg-muted text-muted-foreground" role="img" aria-label="Image unavailable">
+                                            <div className="w-full h-full flex items-center justify-center bg-muted text-muted-foreground" role="img" aria-label={t("Image unavailable")}>
                                                 <ImageIcon className="h-6 w-6" />
                                             </div>
                                         )}
@@ -1147,7 +1148,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                                     e.stopPropagation();
                                                     await removeImage(path);
                                                 }}
-                                                aria-label="Remove image"
+                                                aria-label={t("Remove image")}
                                                 className="group/remove absolute top-0 right-0 h-12 w-12 flex items-start justify-end p-1"
                                             >
                                                 <span className="bg-scrim/50 group-hover/remove:bg-scrim/70 rounded-full p-1 text-on-scrim transition-colors">
@@ -1188,7 +1189,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                             rows={1}
                             readOnly={isDeleted}
                             className="w-full bg-transparent text-foreground border-0 focus:outline-none text-xl font-semibold px-0 mb-2 placeholder:text-muted-foreground resize-none overflow-hidden h-auto"
-                            placeholder="Title"
+                            placeholder={t("Title")}
                         />
 
                         {/* Reminder chip */}
@@ -1277,10 +1278,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                 <TooltipTrigger asChild>
                                     <Button variant="ghost" size="icon" disabled={isDeleted} onClick={() => { expectExternalActivity(); fileInputRef.current?.click(); }} className="text-secondary">
                                         <ImageIcon className="h-5 w-5" />
-                                        <span className="sr-only">Add Photo</span>
+                                        <span className="sr-only">{t("Add Photo")}</span>
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent><p>Add Photo</p></TooltipContent>
+                                <TooltipContent><p>{t("Add Photo")}</p></TooltipContent>
                             </Tooltip>
 
                             <Popover open={isColorPickerOpen} onOpenChange={setIsColorPickerOpen}>
@@ -1289,11 +1290,11 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                         <PopoverTrigger asChild>
                                             <Button variant="ghost" size="icon" disabled={isDeleted} className="text-secondary">
                                                 <Palette className="h-5 w-5" />
-                                                <span className="sr-only">Colour</span>
+                                                <span className="sr-only">{t("Colour")}</span>
                                             </Button>
                                         </PopoverTrigger>
                                     </TooltipTrigger>
-                                    <TooltipContent><p>Colour</p></TooltipContent>
+                                    <TooltipContent><p>{t("Colour")}</p></TooltipContent>
                                 </Tooltip>
                                 <PopoverContent side="top" align="start" className="w-auto max-w-[min(20rem,calc(100vw-2rem))] p-2">
                                     <NoteColorPicker
@@ -1311,10 +1312,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                 <TooltipTrigger asChild>
                                     <Button variant="ghost" size="icon" disabled={isDeleted} onClick={handleToggleMode} className="text-secondary">
                                         <ListChecks className="h-5 w-5" />
-                                        <span className="sr-only">{isChecklistMode ? "Hide Checkboxes" : "Show Checkboxes"}</span>
+                                        <span className="sr-only">{isChecklistMode ? t("Hide Checkboxes") : t("Show Checkboxes")}</span>
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent><p>{isChecklistMode ? "Hide Checkboxes" : "Show Checkboxes"}</p></TooltipContent>
+                                <TooltipContent><p>{isChecklistMode ? t("Hide Checkboxes") : t("Show Checkboxes")}</p></TooltipContent>
                             </Tooltip>
 
                             <Tooltip>
@@ -1327,10 +1328,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                         onClick={() => setIsLabelsOpen(true)}
                                     >
                                         <Tag className="h-5 w-5" />
-                                        <span className="sr-only">Labels</span>
+                                        <span className="sr-only">{t("Labels")}</span>
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent><p>Labels</p></TooltipContent>
+                                <TooltipContent><p>{t("Labels")}</p></TooltipContent>
                             </Tooltip>
 
                             {/* Rich text formatting is text-notes only — checklist items are plain text,
@@ -1347,10 +1348,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                                 onClick={() => setShowFormatting(!showFormatting)}
                                             >
                                                 <Type className="h-5 w-5" />
-                                                <span className="sr-only">Formatting</span>
+                                                <span className="sr-only">{t("Formatting")}</span>
                                             </Button>
                                         </TooltipTrigger>
-                                        <TooltipContent><p>Formatting</p></TooltipContent>
+                                        <TooltipContent><p>{t("Formatting")}</p></TooltipContent>
                                     </Tooltip>
 
                                     {!isMobile && canFormat && formattingButtons}
@@ -1366,10 +1367,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                         onClick={() => setIsFileInfoOpen(true)}
                                     >
                                         <Info className="h-5 w-5" />
-                                        <span className="sr-only">Note Info</span>
+                                        <span className="sr-only">{t("Note Info")}</span>
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent><p>Note Info</p></TooltipContent>
+                                <TooltipContent><p>{t("Note Info")}</p></TooltipContent>
                             </Tooltip>
 
                         </div>
@@ -1382,26 +1383,26 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                         <DropdownMenuTrigger asChild>
                                             <Button variant="ghost" size="icon" disabled={isDeleted} className="text-secondary">
                                                 <Upload className="h-5 w-5" />
-                                                <span className="sr-only">Copy, share or save</span>
+                                                <span className="sr-only">{t("Copy, share or save")}</span>
                                             </Button>
                                         </DropdownMenuTrigger>
                                     </TooltipTrigger>
-                                    <TooltipContent><p>Copy, share or save</p></TooltipContent>
+                                    <TooltipContent><p>{t("Copy, share or save")}</p></TooltipContent>
                                 </Tooltip>
                                 <DropdownMenuContent side="top" align="end" className="w-48">
                                     <DropdownMenuItem onSelect={() => { void handleCopyText(); }} className="gap-2">
                                         <Copy className="h-4 w-4" />
-                                        <span>Copy as text</span>
+                                        <span>{t("Copy as text")}</span>
                                     </DropdownMenuItem>
                                     {canShareText && (
                                         <DropdownMenuItem onSelect={() => { void handleShareText(); }} className="gap-2">
                                             <Share2 className="h-4 w-4" />
-                                            <span>Share as text</span>
+                                            <span>{t("Share as text")}</span>
                                         </DropdownMenuItem>
                                     )}
                                     <DropdownMenuItem onSelect={() => { void handleExport(); }} className="gap-2">
                                         <FileDown className="h-4 w-4" />
-                                        <span>Save to device</span>
+                                        <span>{t("Save to device")}</span>
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
                             </DropdownMenu>
@@ -1410,10 +1411,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                 <TooltipTrigger asChild>
                                     <Button variant="ghost" size="icon" onClick={handleDelete} className="text-secondary hover:text-destructive">
                                         <Trash2 className="h-5 w-5" />
-                                        <span className="sr-only">Delete</span>
+                                        <span className="sr-only">{t("Delete")}</span>
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent><p>Delete</p></TooltipContent>
+                                <TooltipContent><p>{t("Delete")}</p></TooltipContent>
                             </Tooltip>
                         </div>
                     </DialogFooter>
@@ -1432,20 +1433,20 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                         currentReminder={reminder}
                         currentRecurrence={recurrence}
                         onSetReminder={async (ts, rec) => {
-                            // Schedule notification first â€” if permission is denied, don't save the reminder
+                            // Schedule notification first — if permission is denied, don't save the reminder
                             const noteForNotif = buildNoteFromState({ reminder: ts, recurrence: rec });
                             const result = await scheduleReminderNotification(noteForNotif);
                             if (result === true) {
                                 setReminder(ts);
                                 setRecurrence(rec);
                             } else if (result === 'denied') {
-                                // Permission permanently denied â€” OS won't show a dialog, must go to Settings
-                                toast.error("Notifications are blocked. Go to Settings â†’ Apps â†’ Open Keep â†’ Notifications to enable reminders.", {
+                                // Permission permanently denied — OS won't show a dialog, must go to Settings
+                                toast.error(t("Notifications are blocked. Go to Settings → Apps → Open Keep → Notifications to enable reminders."), {
                                     duration: 6000,
                                 });
                             } else {
                                 // User declined the permission dialog
-                                toast.error("Reminder not set â€” notification permission is required.", {
+                                toast.error(t("Reminder not set — notification permission is required."), {
                                     duration: 4000,
                                 });
                             }

@@ -38,6 +38,7 @@ import {
 import { useFlipNextChange } from "@/hooks/use-flip-layout";
 import { LIST_ITEM_MAX, LIST_ITEMS_MAX } from "@/lib/note-limits";
 import { getTextDirection } from "@/utils/text-direction";
+import { t, tn } from "@/lib/i18n";
 
 /*
  * The checklist part of a note: item rows with drag handles, Tab / Shift+Tab
@@ -170,7 +171,7 @@ const StrayLineRow: React.FC<{ text: string; indented: boolean; disabled?: boole
                 onClick={onConvert}
                 className="h-7 px-2 text-xs text-muted-foreground shrink-0"
             >
-                Make item
+                {t("Make item")}
             </Button>
         )}
     </div>
@@ -378,7 +379,7 @@ const SortableListItem = React.memo<SortableListItemProps>(({
                         }
                     }}
                     rows={1}
-                    placeholder="List item"
+                    placeholder={t("List item")}
                     onTouchStart={handleTouchStart}
                     onTouchMove={handleTouchMove}
                     onTouchEnd={handleTouchEnd}
@@ -546,7 +547,7 @@ const CheckedListItem = React.memo<SortableListItemProps>(({
                         }
                     }}
                     rows={1}
-                    placeholder="List item"
+                    placeholder={t("List item")}
                     onTouchStart={handleTouchStart}
                     onTouchMove={handleTouchMove}
                     onTouchEnd={handleTouchEnd}
@@ -731,7 +732,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
 
     const handleInsertItemAfter = (currentId: string, cursorPosition?: number) => {
         if (checklistItems.length >= LIST_ITEMS_MAX) {
-            toast.error(`Maximum ${LIST_ITEMS_MAX} items per checklist`);
+            toast.error(t("Maximum {max} items per checklist", { max: LIST_ITEMS_MAX }));
             return;
         }
         const index = checklistItems.findIndex(i => i.id === currentId);
@@ -817,7 +818,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
         const room = Math.max(0, LIST_ITEMS_MAX - checklistItems.length);
         if (extra.length > room) {
             extra = extra.slice(0, room);
-            toast.error(`Maximum ${LIST_ITEMS_MAX} items per checklist`);
+            toast.error(t("Maximum {max} items per checklist", { max: LIST_ITEMS_MAX }));
         }
         let clipped = false;
         const clip = (text: string) => {
@@ -839,7 +840,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
             trailing: newItems.length > 0 ? [] : current.trailing,
         };
         if (newItems.length > 0) newItems[newItems.length - 1].trailing = current.trailing;
-        if (clipped) toast.error(`Maximum ${LIST_ITEM_MAX} characters per item`);
+        if (clipped) toast.error(t("Maximum {max} characters per item", { max: LIST_ITEM_MAX }));
 
         updateItems([
             ...checklistItems.slice(0, index),
@@ -876,7 +877,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
         if (cursorPosition === 0 && textToMerge.length > 0) {
             const combinedContent = previousItem.content + textToMerge;
             if (combinedContent.length > LIST_ITEM_MAX) {
-                toast.error(`Maximum ${LIST_ITEM_MAX} characters per item`);
+                toast.error(t("Maximum {max} characters per item", { max: LIST_ITEM_MAX }));
                 return;
             }
             const mergePos = previousItem.content.length;
@@ -928,7 +929,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
 
         const combinedContent = currentContent + nextItem.content;
         if (combinedContent.length > LIST_ITEM_MAX) {
-            toast.error(`Maximum ${LIST_ITEM_MAX} characters per item`);
+            toast.error(t("Maximum {max} characters per item", { max: LIST_ITEM_MAX }));
             return;
         }
         const mergePos = currentContent.length;
@@ -946,7 +947,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
 
     const handleAddItem = () => {
         if (checklistItems.length >= LIST_ITEMS_MAX) {
-            toast.error(`Maximum ${LIST_ITEMS_MAX} items per checklist`);
+            toast.error(t("Maximum {max} items per checklist", { max: LIST_ITEMS_MAX }));
             return;
         }
         if (newItemContent.trim()) {
@@ -976,7 +977,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
             return;
         }
         const room = Math.max(0, LIST_ITEMS_MAX - checklistItems.length);
-        if (lines.length > room) toast.error(`Maximum ${LIST_ITEMS_MAX} items per checklist`);
+        if (lines.length > room) toast.error(t("Maximum {max} items per checklist", { max: LIST_ITEMS_MAX }));
         const newItems: ChecklistItem[] = lines.slice(0, room).map(text => ({
             id: safeRandomUUID(),
             content: text.slice(0, LIST_ITEM_MAX),
@@ -1044,7 +1045,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
     // "Make item" on a stray line: it becomes an unticked item in the same place.
     const handleConvertStrayLine = (ownerId: string | null, lineIndex: number) => {
         if (checklistItems.length >= LIST_ITEMS_MAX) {
-            toast.error(`Maximum ${LIST_ITEMS_MAX} items per checklist`);
+            toast.error(t("Maximum {max} items per checklist", { max: LIST_ITEMS_MAX }));
             return;
         }
         const ownerIndex = ownerId === null ? -1 : checklistItems.findIndex(i => i.id === ownerId);
@@ -1211,7 +1212,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
                     }}
                     rows={1}
                     readOnly={disabled}
-                    placeholder="List item"
+                    placeholder={t("List item")}
                     className="bg-transparent text-base text-foreground border-none focus:outline-none resize-none overflow-hidden min-h-[24px] flex-1 py-1"
                 />
             </div>
@@ -1224,7 +1225,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
                         onClick={() => onShowCheckedChange(!showChecked)}
                     >
                         {showChecked ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                        {checkedItemCount} checked {checkedItemCount === 1 ? 'item' : 'items'}
+                        {tn(checkedItemCount, "{count} checked item", "{count} checked items")}
                     </Button>
 
                     {showChecked && (

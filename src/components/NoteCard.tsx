@@ -18,6 +18,7 @@ import { useState, useEffect, useRef } from "react";
 import { getImageSrc } from "@/lib/image-storage";
 import { sanitizeNoteHtml } from "@/lib/note-html-sanitizer";
 import { htmlToPlainText } from "@/utils/note-markdown-format";
+import { t, tn } from "@/lib/i18n";
 
 export interface NoteCardProps {
   note: Note;
@@ -147,7 +148,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
   const accessibleName = note.title.trim()
     ? note.title
     : ((parsedItems ? parsedItems.map((item) => item.content).join(", ") : htmlToPlainText(note.content))
-        .replace(/\s+/g, " ").trim().slice(0, 80) || "Empty note");
+        .replace(/\s+/g, " ").trim().slice(0, 80) || t("Empty note"));
 
   // Mouse and touch go to both the long-press (select) and dnd-kit (drag);
   // Index decides which one the gesture was. Enter opens the note; Space is
@@ -248,7 +249,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
                     onPinToggle(note.id);
                   }}
                   className={cn(note.isPinned ? "text-highlight" : "text-muted-foreground")}
-                  title={note.isPinned ? "Unpin" : "Pin"}
+                  title={note.isPinned ? t("Unpin") : t("Pin")}
                 >
                   <Pin className={cn("h-4 w-4", note.isPinned && "fill-highlight")} />
                 </Button>
@@ -331,7 +332,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
                     ) : (
                       <ChevronRight className="h-3.5 w-3.5 shrink-0" />
                     )}
-                    <span>{checkedItemCount} completed {checkedItemCount === 1 ? 'item' : 'items'}</span>
+                    <span>{tn(checkedItemCount, "{count} completed item", "{count} completed items")}</span>
                   </button>
                   {showCompleted && (
                     <ul className="w-full overflow-hidden">
@@ -388,7 +389,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
                   e.stopPropagation();
                   onRestore?.(note.id);
                 }}
-                title="Restore"
+                title={t("Restore")}
               >
                 <RotateCcw className="h-4 w-4 text-muted-foreground" />
               </Button>
@@ -399,7 +400,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
                   e.stopPropagation();
                   onDelete(note.id);
                 }}
-                title="Delete Forever"
+                title={t("Delete Forever")}
               >
                 <Trash2 className="h-4 w-4 text-destructive" />
               </Button>
@@ -413,7 +414,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
                   e.stopPropagation();
                   onArchiveToggle(note.id);
                 }}
-                title="Archive"
+                title={t("Archive")}
               >
                 <Archive className="h-4 w-4 text-muted-foreground" />
               </Button>
@@ -424,7 +425,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
                   e.stopPropagation();
                   onDelete(note.id);
                 }}
-                title="Delete"
+                title={t("Delete")}
               >
                 <Trash2 className="h-4 w-4 text-destructive" />
               </Button>

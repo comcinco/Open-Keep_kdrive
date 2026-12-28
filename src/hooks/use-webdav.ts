@@ -19,6 +19,7 @@ import type { SyncResult } from "@/lib/note-storage";
 import { runCloudSync, ForceResolution, clearKeepLocalPending } from "@/lib/cloud-sync-runner";
 import { useCloudSyncState, useLastSynced } from "@/lib/cloud-sync-state";
 import { showSuccess, showError } from "@/utils/toast";
+import { t } from "@/lib/i18n";
 
 const LAST_SYNCED_KEY = "webdav-last-synced";
 
@@ -28,7 +29,7 @@ export type WebDavConnectInput = WebDavConfig;
 const displayName = (config: WebDavConfig | null): string | null => {
     if (!config) return null;
     try {
-        return `${config.username} on ${new URL(config.serverUrl).host}`;
+        return t("{username} on {host}", { username: config.username, host: new URL(config.serverUrl).host });
     } catch {
         return config.username;
     }
@@ -52,7 +53,7 @@ export const useWebDav = () => {
         localStorage.removeItem(LAST_SYNCED_KEY);
         clearKeepLocalPending("webdav");
         setLastSynced(null);
-        showSuccess("Disconnected from WebDAV.");
+        showSuccess(t("Disconnected from WebDAV."));
     }, [setLastSynced]);
 
     const doInternalSync = useCallback((forceResolution?: ForceResolution, cloudPayload?: string, providedPin?: string, silent: boolean = false): Promise<SyncResult> =>
@@ -60,9 +61,9 @@ export const useWebDav = () => {
             provider: "webdav",
             label: "WebDAV",
             lastSyncedKey: LAST_SYNCED_KEY,
-            successMessage: "Notes synced with WebDAV!",
-            failureMessage: "WebDAV sync failed.",
-            permissionMessage: "Your WebDAV server didn't allow Open Keep to use that folder. Check the account's access to it, then sync again.",
+            successMessage: t("Notes synced with WebDAV!"),
+            failureMessage: t("WebDAV sync failed."),
+            permissionMessage: t("Your WebDAV server didn't allow Open Keep to use that folder. Check the account's access to it, then sync again."),
             checkMasterKey: checkWebDavMasterKey,
             syncNotes: syncNotesWithWebDav,
             classifyError: (error) => {
@@ -76,7 +77,7 @@ export const useWebDav = () => {
             // Nextcloud throttle an address after repeated failed logins, so stop
             // auto-sync from retrying it: drop the password and ask for it again.
             onAuthError: () => {
-                showError("Your WebDAV server rejected the saved password. Please reconnect.");
+                showError(t("Your WebDAV server rejected the saved password. Please reconnect."));
                 clearWebDavConfig();
                 localStorage.removeItem(LAST_SYNCED_KEY);
                 setLastSynced(null);
@@ -99,23 +100,23 @@ export const useWebDav = () => {
                 username: input.username.trim(),
                 password: input.password,
             };
-            if (!candidate.username) throw new Error("Enter your WebDAV username.");
-            if (!candidate.password) throw new Error("Enter your WebDAV password or app password.");
+            if (!candidate.username) throw new Error(t("Enter your WebDAV username."));
+            if (!candidate.password) throw new Error(t("Enter your WebDAV password or app password."));
             await probeWebDav(candidate);
         } catch (error) {
-            const message = (error as Error | undefined)?.message || "Couldn't connect to the WebDAV server.";
+            const message = (error as Error | undefined)?.message || t("Couldn't connect to the WebDAV server.");
             showError(message);
             return { status: "error", message };
         }
 
         saveWebDavConfig(candidate);
-        showSuccess("Connected to WebDAV!");
+        showSuccess(t("Connected to WebDAV!"));
         return doInternalSync();
     }, [doInternalSync]);
 
     const sync = useCallback(async (forceResolution?: ForceResolution, cloudPayload?: string, providedPin?: string, silent: boolean = false): Promise<SyncResult> => {
         if (!readWebDavConfig()) {
-            showError("Please connect to WebDAV first.");
+            showError(t("Please connect to WebDAV first."));
             return { status: "error", message: "Not connected" };
         }
         return doInternalSync(forceResolution, cloudPayload, providedPin, silent);

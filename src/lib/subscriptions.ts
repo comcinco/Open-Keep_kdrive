@@ -8,6 +8,7 @@ import {
     type BillingProduct,
     type BillingPurchase,
 } from "@/lib/play-billing";
+import { t } from "@/lib/i18n";
 
 /**
  * The Play subscriptions (set up in Play Console; product and base plan ids
@@ -215,17 +216,17 @@ export const recordPurchases = (purchases: BillingPurchase[]): void => {
 export const billingErrorMessage = (code: BillingErrorCode): string => {
     switch (code) {
         case "billing_unavailable":
-            return "Google Play billing isn't available on this device. Check you're signed in to the Play Store.";
+            return t("Google Play billing isn't available on this device. Check you're signed in to the Play Store.");
         case "network":
-            return "Couldn't reach Google Play. Check your connection and try again.";
+            return t("Couldn't reach Google Play. Check your connection and try again.");
         case "item_unavailable":
-            return "This plan isn't available in your country.";
+            return t("This plan isn't available in your country.");
         case "already_owned":
-            return "You already have this subscription.";
+            return t("You already have this subscription.");
         case "busy":
-            return "Google Play is still finishing the last purchase.";
+            return t("Google Play is still finishing the last purchase.");
         default:
-            return "Something went wrong with Google Play. Please try again.";
+            return t("Something went wrong with Google Play. Please try again.");
     }
 };
 

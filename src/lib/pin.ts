@@ -22,6 +22,7 @@
 
 import { Biometrics } from "@/lib/biometrics";
 import { normalizeCloudMasterKeyPayload } from "@/lib/cloud-master-key";
+import { t } from "@/lib/i18n";
 
 export const ENCRYPTION_ENABLED_KEY = "app-encryption-enabled";
 export const APP_LOCK_ENABLED_KEY = "app-lock-enabled";
@@ -72,14 +73,18 @@ export const setSessionPin = (pin: string | null): void => {
 export const validateNewPin = (
     newPin: string,
     confirmPin: string,
-    options: { currentPin?: string; label?: string } = {}
+    options: { currentPin?: string } = {}
 ): string | null => {
-    const label = options.label ?? "PIN";
-    if (newPin.length < 4 || newPin.length > 6) return `${label} must be 4-6 digits long`;
-    if (!/^\d+$/.test(newPin)) return `${label} must contain only numbers`;
-    if (newPin !== confirmPin) return `${label}s do not match`;
+    const changing = options.currentPin !== undefined;
+    if (newPin.length < 4 || newPin.length > 6) {
+        return changing ? t("New PIN must be 4-6 digits long") : t("PIN must be 4-6 digits long");
+    }
+    if (!/^\d+$/.test(newPin)) {
+        return changing ? t("New PIN must contain only numbers") : t("PIN must contain only numbers");
+    }
+    if (newPin !== confirmPin) return changing ? t("New PINs do not match") : t("PINs do not match");
     if (options.currentPin !== undefined && newPin === options.currentPin) {
-        return "New PIN must be different from current PIN";
+        return t("New PIN must be different from current PIN");
     }
     return null;
 };

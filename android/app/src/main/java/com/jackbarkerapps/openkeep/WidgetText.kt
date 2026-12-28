@@ -51,7 +51,7 @@ internal object WidgetText {
     }
 
     /** Title shown on widgets: the note title, else its first line of text. */
-    fun displayTitle(note: NoteEntity, maxLength: Int = 60): String {
+    fun displayTitle(note: NoteEntity, untitled: String, maxLength: Int = 60): String {
         if (note.title.isNotBlank()) return note.title
         val firstLine = if (isChecklist(note)) {
             note.content.lineSequence()
@@ -60,7 +60,7 @@ internal object WidgetText {
         } else {
             plainLines(note.content).firstOrNull()
         }
-        return firstLine?.take(maxLength) ?: "Untitled"
+        return firstLine?.take(maxLength) ?: untitled
     }
 
     private fun htmlToText(html: String): String {

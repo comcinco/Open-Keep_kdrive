@@ -9,6 +9,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
 import { useBackToClose } from "@/hooks/use-back-to-close";
+import { t } from "@/lib/i18n";
+import Trans from "@/components/Trans";
+
+const bold = (text: string) => <strong>{text}</strong>;
 
 interface GoogleKeepMigrationGuideProps {
   isOpen: boolean;
@@ -27,41 +31,46 @@ const GoogleKeepMigrationGuide: React.FC<GoogleKeepMigrationGuideProps> = ({ isO
         <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-left mb-4">
           <Button variant="ghost" size="icon" onClick={onClose} className="touch-target shrink-0 mt-0 h-8 w-8">
             <ArrowLeft className="h-5 w-5 text-secondary" />
-            <span className="sr-only">Back</span>
+            <span className="sr-only">{t("Back")}</span>
           </Button>
-          <DialogTitle className="text-foreground">Google Keep Migration Guide</DialogTitle>
+          <DialogTitle className="text-foreground">{t("Google Keep Migration Guide")}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-6 text-sm text-foreground pb-4 min-h-0 overflow-y-auto -mx-6 px-6">
           <div className="space-y-2">
-            <h3 className="font-semibold text-base">Step 1: Export your notes from Google Keep</h3>
+            <h3 className="font-semibold text-base">{t("Step 1: Export your notes from Google Keep")}</h3>
             <ol className="list-decimal pl-5 space-y-1">
               <li>
-                Go to <a href="https://takeout.google.com/" target="_blank" rel="noopener noreferrer" className="text-info hover:underline font-medium">Google Takeout</a>.
+                <Trans
+                  text="Go to <link>Google Takeout</link>."
+                  tags={{
+                    link: (text) => <a href="https://takeout.google.com/" target="_blank" rel="noopener noreferrer" className="text-info hover:underline font-medium">{text}</a>,
+                  }}
+                />
               </li>
-              <li>Click <strong>Deselect all</strong> at the top of the list so you don't export unnecessary data.</li>
-              <li>Scroll down until you find <strong>Keep</strong> and check the box next to it.</li>
-              <li>Scroll to the bottom of the page and click <strong>Next step</strong>.</li>
-              <li>Choose your preferred file type (<strong>.zip is recommended</strong>), frequency (Export once), and destination (e.g., Send download link via email).</li>
-              <li>Click <strong>Create export</strong>.</li>
-              <li>Once Google has prepared your export, download the .zip file to your device.</li>
+              <li><Trans text="Click <strong>Deselect all</strong> at the top of the list so you don't export unnecessary data." tags={{ strong: bold }} /></li>
+              <li><Trans text="Scroll down until you find <strong>Keep</strong> and check the box next to it." tags={{ strong: bold }} /></li>
+              <li><Trans text="Scroll to the bottom of the page and click <strong>Next step</strong>." tags={{ strong: bold }} /></li>
+              <li><Trans text="Choose your preferred file type (<strong>.zip is recommended</strong>), frequency (Export once), and destination (e.g., Send download link via email)." tags={{ strong: bold }} /></li>
+              <li><Trans text="Click <strong>Create export</strong>." tags={{ strong: bold }} /></li>
+              <li>{t("Once Google has prepared your export, download the .zip file to your device.")}</li>
             </ol>
           </div>
 
           <div className="space-y-2">
-            <h3 className="font-semibold text-base">Step 2: Import your notes into Open Keep</h3>
+            <h3 className="font-semibold text-base">{t("Step 2: Import your notes into Open Keep")}</h3>
             <ol className="list-decimal pl-5 space-y-1">
-              <li>Open the Open Keep app.</li>
-              <li>Open the <strong>Settings</strong> menu.</li>
-              <li>Scroll down to the <strong>Data Management</strong> section.</li>
-              <li>Click on <strong>Import Notes</strong>.</li>
-              <li>Select the .zip file you downloaded from Google Takeout (the app can read .zip, .json, and .md files directly).</li>
+              <li>{t("Open the Open Keep app.")}</li>
+              <li><Trans text="Open the <strong>Settings</strong> menu." tags={{ strong: bold }} /></li>
+              <li><Trans text="Scroll down to the <strong>Data Management</strong> section." tags={{ strong: bold }} /></li>
+              <li><Trans text="Click on <strong>Import Notes</strong>." tags={{ strong: bold }} /></li>
+              <li>{t("Select the .zip file you downloaded from Google Takeout (the app can read .zip, .json, and .md files directly).")}</li>
             </ol>
           </div>
 
           <div className="bg-primary/10 border border-primary/20 p-4 rounded-md">
             <p className="font-medium text-foreground">
-              The app will process the archive and automatically import your Google Keep notes (along with any labels they have)!
+              {t("The app will process the archive and automatically import your Google Keep notes (along with any labels they have)!")}
             </p>
           </div>
         </div>

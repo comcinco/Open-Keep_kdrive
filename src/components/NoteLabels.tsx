@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Check, Plus, Tag, ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 interface NoteLabelsProps {
     isOpen: boolean;
@@ -53,14 +54,14 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent className="w-[calc(100%-2rem)] sm:max-w-[340px] max-h-[75vh] p-0 gap-0 flex flex-col overflow-hidden rounded-dialog text-text-primary dark:text-text-primary">
-                <DialogTitle className="sr-only">Label note</DialogTitle>
+                <DialogTitle className="sr-only">{t("Label note")}</DialogTitle>
 
                 {/* Header: back arrow + inline label input, Keep-style */}
                 <div className="flex items-center gap-1 pl-1 pr-3 py-2 shrink-0">
                     <button
                         type="button"
                         onClick={onClose}
-                        aria-label="Back"
+                        aria-label={t("Back")}
                         className="shrink-0 h-10 w-10 flex items-center justify-center rounded-full transition-colors hover:bg-sidebar-foreground/25"
                     >
                         <ArrowLeft className="h-5 w-5 text-secondary" />
@@ -69,7 +70,7 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
                         autoFocus
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Enter label name"
+                        placeholder={t("Enter label name")}
                         dir="auto"
                         className="border-none shadow-none focus-visible:ring-0 px-1 h-9 text-base bg-transparent text-text-primary dark:text-text-primary placeholder:text-muted-foreground"
                         onKeyDown={(e) => {
@@ -116,7 +117,7 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
                     })}
 
                     {filteredTags.length === 0 && !showCreateOption && (
-                        <p className="px-4 py-6 text-sm text-muted-foreground">No labels yet.</p>
+                        <p className="px-4 py-6 text-sm text-muted-foreground">{t("No labels yet.")}</p>
                     )}
                 </div>
 
@@ -127,7 +128,7 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
                         onClick={handleCreate}
                     >
                         <Plus className="h-5 w-5 shrink-0 text-secondary" />
-                        <span className="text-base truncate">Create "{searchQuery.trim()}"</span>
+                        <span className="text-base truncate">{t("Create \"{label}\"", { label: searchQuery.trim() })}</span>
                     </div>
                 )}
             </DialogContent>

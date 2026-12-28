@@ -641,7 +641,7 @@ class NoteStoragePlugin : Plugin() {
     }
 
     /**
-     * The Widget theme setting and the app's sort order (see WidgetOptions). Sent
+     * The Widget theme setting, the app's language and its sort order (see WidgetOptions). Sent
      * on every start, so the widgets are only redrawn when something changed.
      */
     @PluginMethod
@@ -649,6 +649,7 @@ class NoteStoragePlugin : Plugin() {
         val options = WidgetOptions(
             theme = call.getString("theme") ?: WidgetOptions.THEME_SYSTEM,
             sort = call.getString("sort") ?: WidgetOptions.SORT_RECENT,
+            language = call.getString("language") ?: "",
         )
         if (options != WidgetOptions.load(context)) {
             options.save(context)

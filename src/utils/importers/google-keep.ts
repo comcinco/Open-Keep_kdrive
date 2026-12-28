@@ -2,6 +2,7 @@
 import { Importer, ImportInput, ImportInputFile, ImportNote } from "../../types/import";
 import { isChecklist } from "../markdown";
 import { plainTextToHtml } from "../note-markdown-format";
+import { t } from "@/lib/i18n";
 
 interface KeepNoteLabel {
   name: string;
@@ -92,7 +93,7 @@ export class GoogleKeepImporter implements Importer {
           : body;
 
         notes.push({
-          title: keepData.title || "Untitled",
+          title: keepData.title || t("Untitled"),
           content,
           type,
           tags: tags,

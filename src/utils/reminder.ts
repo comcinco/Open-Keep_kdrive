@@ -5,6 +5,7 @@ import { Note } from "@/types/note";
 import { saveNote } from "@/lib/note-storage";
 import { isAppLockEnabled, isEncryptionEnabled } from "@/lib/pin";
 import { openNoteFromNotification } from "@/hooks/use-widget-deep-link";
+import { t, getLanguage, getLocale } from "@/lib/i18n";
 
 export interface ReminderOption {
   label: string;   // e.g. "Later today"
@@ -34,7 +35,7 @@ export function getReminderOptions(now: Date): ReminderOption[] {
   // Only offer "Later today" if it is actually still today and still in the future
   if (sameDay && laterToday.getTime() > now.getTime()) {
     options.push({
-      label: "Later today",
+      label: t("Later today"),
       time: formatTime(laterToday),
       ts: laterToday.getTime(),
     });
@@ -45,7 +46,7 @@ export function getReminderOptions(now: Date): ReminderOption[] {
   tomorrowMorning.setDate(tomorrowMorning.getDate() + 1);
   tomorrowMorning.setHours(8, 0, 0, 0);
   options.push({
-    label: "Tomorrow morning",
+    label: t("Tomorrow morning"),
     time: formatTime(tomorrowMorning),
     ts: tomorrowMorning.getTime(),
   });
@@ -54,16 +55,16 @@ export function getReminderOptions(now: Date): ReminderOption[] {
   const nextWeekday = new Date(now);
   nextWeekday.setDate(nextWeekday.getDate() + 7);
   nextWeekday.setHours(8, 0, 0, 0);
-  const weekdayName = nextWeekday.toLocaleDateString("en-GB", { weekday: "long" });
+  const weekdayName = nextWeekday.toLocaleDateString(reminderLocale(), { weekday: "long" });
   options.push({
-    label: `Next ${weekdayName}`,
+    label: t("Next {weekdayName}", { weekdayName }),
     time: formatTime(nextWeekday),
     ts: nextWeekday.getTime(),
   });
 
   // --- Choose a date and time ---
   options.push({
-    label: "Choose a date and time",
+    label: t("Choose a date and time"),
     time: "",
     ts: null,
   });
@@ -76,13 +77,16 @@ export function getReminderOptions(now: Date): ReminderOption[] {
  * Lock or encryption on, a note's title must not appear there (C3-30).
  */
 function reminderTitle(note: Note): string {
-  if (isAppLockEnabled() || isEncryptionEnabled()) return "Open Keep reminder";
-  return note.title || "Reminder";
+  if (isAppLockEnabled() || isEncryptionEnabled()) return t("Open Keep reminder");
+  return note.title || t("Reminder");
 }
+
+/** Reminders have always used the British format (24 hours, day first) in English. */
+const reminderLocale = (): string => (getLanguage() === "en" ? "en-GB" : getLocale());
 
 /** Format a Date as HH:MM */
 function formatTime(d: Date): string {
-  return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleTimeString(reminderLocale(), { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Format a reminder timestamp into a human-readable chip label */
@@ -105,14 +109,14 @@ export function formatReminderLabel(ts: number): string {
     );
   })();
 
-  const timeStr = d.toLocaleTimeString("en-GB", {
+  const timeStr = d.toLocaleTimeString(reminderLocale(), {
     hour: "2-digit",
     minute: "2-digit",
   });
 
-  if (isToday) return `Today, ${timeStr}`;
-  if (isTomorrow) return `Tomorrow, ${timeStr}`;
-  return d.toLocaleDateString("en-GB", {
+  if (isToday) return t("Today, {timeStr}", { timeStr });
+  if (isTomorrow) return t("Tomorrow, {timeStr}", { timeStr });
+  return d.toLocaleDateString(reminderLocale(), {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -173,7 +177,7 @@ export async function scheduleReminderNotification(note: Note): Promise<boolean 
         notifications: occurrences.map((at, i) => ({
           id: occurrenceNotificationId(note.id, i),
           title: reminderTitle(note),
-          body: "You have a note reminder.",
+          body: t("You have a note reminder."),
           schedule: { at: new Date(at) },
           sound: undefined,
           attachments: undefined,
@@ -304,7 +308,7 @@ function showWebReminder(note: Note, dueAt: number): void {
   markWebReminderFired(note.id, dueAt);
   try {
     const notification = new Notification(reminderTitle(note), {
-      body: "You have a note reminder.",
+      body: t("You have a note reminder."),
       // Same tag across tabs, so duplicates replace rather than stack.
       tag: `open-keep-reminder-${note.id}`,
     });
