@@ -9,35 +9,28 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use super::{KEYRING_SERVICE, KEYRING_USER};
+use super::KEYRING_USER;
+use crate::keyring_store;
 
 /// Name of the entry in an AI tool's list of MCP servers.
 const SERVER_NAME: &str = "open-keep";
 /// The Store package's app execution alias, declared in msix/AppxManifest.xml.
 const ALIAS: &str = "open-keep.exe";
 
-fn entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).map_err(|e| format!("Credential store unavailable: {e}"))
-}
-
 /// Called whenever the token changes in the app (minted, regenerated,
 /// retired). Empty removes it, so a retired token stops working in every
-/// tool set up this way.
-#[tauri::command]
+/// tool set up this way. (async): the keyring can wait for the user on Linux,
+/// which must not freeze the window.
+#[tauri::command(async)]
 pub fn mcp_set_token(token: String) -> Result<(), String> {
-    let entry = entry()?;
     if token.is_empty() {
-        return match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(format!("Could not remove the pairing token: {e}")),
-        };
+        return keyring_store::delete(KEYRING_USER).map_err(|e| format!("Could not remove the pairing token: {e}"));
     }
-    if entry.get_password().ok().as_deref() == Some(token.as_str()) {
+    if keyring_store::get(KEYRING_USER).is_ok_and(|current| *current == token) {
         return Ok(());
     }
-    entry
-        .set_password(&token)
-        .map_err(|e| format!("Could not save the pairing token to Credential Manager: {e}"))
+    keyring_store::set(KEYRING_USER, &token)
+        .map_err(|e| format!("Could not save the pairing token to the system keyring: {e}"))
 }
 
 #[derive(Serialize)]
@@ -47,10 +40,10 @@ pub struct RelayCommand {
     args: Vec<String>,
 }
 
+/// This copy's program: on Linux, the AppImage file rather than the executable
+/// inside its temporary mount, which is gone once the app quits.
 fn exe_path() -> Result<String, String> {
-    std::env::current_exe()
-        .map(|p| p.to_string_lossy().into_owned())
-        .map_err(|e| format!("Could not find Open Keep's own program file: {e}"))
+    crate::desktop::launcher().map(|p| p.to_string_lossy().into_owned())
 }
 
 /// The package's alias, if Windows has it (the user can turn it off in
@@ -238,7 +231,7 @@ mod tests {
         let local = std::env::temp_dir().join(format!("openkeep-alias-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&local);
         assert_eq!(package_alias(&local, "Family_abc"), None);
-        let dir = local.join(r"Microsoft\WindowsApps\Family_abc");
+        let dir = local.join("Microsoft").join("WindowsApps").join("Family_abc");
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(package_alias(&local, "Family_abc"), None);
         std::fs::write(dir.join("open-keep.exe"), "").unwrap();

@@ -1,10 +1,10 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React, { useRef, useState, useEffect } from "react";
 import { Bell, Clock, Calendar, X, RotateCcw } from "lucide-react";
+import { t } from "@/i18n";
 import { getReminderOptions, ReminderOption } from "@/utils/reminder";
 import { Note } from "@/types/note";
 import { cn } from "@/lib/utils";
-import { t, tn } from "@/lib/i18n";
 
 interface ReminderSheetProps {
   isOpen: boolean;
@@ -103,7 +103,7 @@ const ReminderSheet: React.FC<ReminderSheetProps> = ({
         aria-modal="true"
         aria-label={t("Set reminder")}
         className={cn(
-          "fixed bottom-0 left-0 right-0 z-[110] bg-popover text-popover-foreground rounded-t-sheet shadow-elevation-1",
+          "overshoot-bottom fixed bottom-0 inset-x-0 z-[110] bg-popover text-popover-foreground rounded-t-sheet shadow-elevation-1",
           // Slides only (no fade), per M3 bottom sheets. Visibility is transitioned
           // too so the sheet flips hidden only after sliding out: that keeps its
           // shadow from peeking above the screen edge and its buttons out of the
@@ -111,7 +111,7 @@ const ReminderSheet: React.FC<ReminderSheetProps> = ({
           "transition-[transform,visibility]",
           "pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))]",
           isOpen
-            ? "visible translate-y-0 pointer-events-auto duration-md3-medium2 ease-md3-decelerate"
+            ? "visible translate-y-0 pointer-events-auto duration-spring ease-spring"
             : "invisible translate-y-full pointer-events-none duration-md3-short4 ease-md3-accelerate"
         )}
       >
@@ -127,8 +127,9 @@ const ReminderSheet: React.FC<ReminderSheetProps> = ({
               <Bell className="h-4 w-4" />
               {t("Remind me")}
             </span>
-            <button 
-              onClick={onClose} 
+            <button
+              onClick={onClose}
+              aria-label={t("Close")}
               className="touch-target press-feedback h-8 w-8 flex items-center justify-center hover:bg-foreground/5 rounded-full transition-colors"
             >
               <X className="h-4 w-4 text-muted-foreground" />
@@ -138,10 +139,10 @@ const ReminderSheet: React.FC<ReminderSheetProps> = ({
           {/* Quick-pick options */}
           <ul className="divide-y divide-border">
             {options.map((option) => (
-              <li key={option.label}>
+              <li key={option.id}>
                 <button
-                  id={`reminder-option-${option.label.toLowerCase().replace(/\s+/g, "-")}`}
-                  className="press-feedback w-full flex items-center gap-4 py-3.5 px-1 hover:bg-foreground/5 rounded-lg transition-colors text-left"
+                  id={`reminder-option-${option.id}`}
+                  className="press-feedback w-full flex items-center gap-4 py-3.5 px-1 hover:bg-foreground/5 rounded-lg transition-colors text-start"
                   onClick={() => handleOptionClick(option)}
                 >
                   {option.ts === null ? (
@@ -175,7 +176,7 @@ const ReminderSheet: React.FC<ReminderSheetProps> = ({
                         if (val === 'none') setRepeatType(undefined);
                         else setRepeatType({ type: val });
                       }}
-                      className="bg-transparent text-sm text-muted-foreground focus:outline-none cursor-pointer text-right"
+                      className="bg-transparent text-sm text-muted-foreground focus:outline-none cursor-pointer text-end"
                     >
                       <option value="none">{t("Does not repeat")}</option>
                       <option value="daily">{t("Daily")}</option>
@@ -189,7 +190,7 @@ const ReminderSheet: React.FC<ReminderSheetProps> = ({
 
                 {/* Custom Repeat Fields */}
                 {repeatType?.type === 'custom' && (
-                  <div className="ml-9 flex items-center gap-2 py-2 animate-in fade-in slide-in-from-top-1 duration-md3-short4 ease-md3-standard-decelerate">
+                  <div className="ms-9 flex items-center gap-2 py-2 animate-in fade-in slide-in-from-top-1 duration-md3-short4 ease-md3-standard-decelerate">
                     <span className="text-xs text-muted-foreground">{t("Repeat every")}</span>
                     <input
                       type="number"
@@ -203,10 +204,11 @@ const ReminderSheet: React.FC<ReminderSheetProps> = ({
                       onChange={(e) => setCustomUnit(e.target.value as NonNullable<Note['recurrence']>['unit'])}
                       className="bg-transparent text-xs text-muted-foreground focus:outline-none cursor-pointer"
                     >
-                      <option value="day">{tn(customInterval, "day", "days")}</option>
-                      <option value="week">{tn(customInterval, "week", "weeks")}</option>
-                      <option value="month">{tn(customInterval, "month", "months")}</option>
-                      <option value="year">{tn(customInterval, "year", "years")}</option>
+                      {/* Only the unit: the number is the box before it. */}
+                      <option value="day">{t("days", { count: customInterval })}</option>
+                      <option value="week">{t("weeks", { count: customInterval })}</option>
+                      <option value="month">{t("months", { count: customInterval })}</option>
+                      <option value="year">{t("years", { count: customInterval })}</option>
                     </select>
                   </div>
                 )}
@@ -218,7 +220,7 @@ const ReminderSheet: React.FC<ReminderSheetProps> = ({
               <li>
                 <button
                   id="reminder-remove"
-                  className="press-feedback w-full flex items-center gap-4 py-3.5 px-1 hover:bg-destructive/10 rounded-lg transition-colors text-left"
+                  className="press-feedback w-full flex items-center gap-4 py-3.5 px-1 hover:bg-destructive/10 rounded-lg transition-colors text-start"
                   onClick={handleRemove}
                 >
                   <X className="h-5 w-5 text-destructive shrink-0" />

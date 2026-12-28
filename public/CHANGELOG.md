@@ -4,6 +4,106 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), but this project does not adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) because there is no public API.
 
+## [6.7.0] - 2026-12-23
+
+### Added
+- Sync to a local device folder, for Syncthing and similar apps.
+- Settings shows your sync service and when it last synced.
+
+### Changed
+- Settings has a new look, with related options grouped together.
+- What's New has a clearer layout.
+- Bigger icons throughout the app, including the note editor.
+- Buttons change shape and spring back when pressed.
+- Smoother, springier animations throughout the app.
+- Settings and other full-screen pages slide in on phones.
+- Bigger add button, and smaller gaps between notes on phones.
+- Untitled notes no longer have blank space at the top.
+- Checklists have larger tick boxes.
+- Checklist remove buttons only show on the item you're editing.
+- Clearer messages when your notes, archive or search are empty.
+- "PIN code" in Settings is now called "Support code".
+- Edit Labels shows delete buttons clearly on touch screens.
+- Android: the support page now says "supporters", not "subscribers".
+
+### Fixed
+- Android: the Back button closes open menus, not the app.
+- Android: the Back button now closes Note Info.
+- Notes no longer flash another colour when opening.
+- Android: App Lock no longer mentions FaceID or TouchID.
+
+## [6.6.0] - 2026-12-21
+
+### Added
+- Find in note: search inside an open note.
+- "Empty bin" button deletes everything in the bin at once.
+- Linux app for ARM64 computers.
+- Windows and Linux: a log file helps diagnose startup problems.
+
+### Changed
+- Sped up Search, Clear search, Delete a note, and Undo the delete by around 90%.
+- Anonymous usage counts now include your platform, such as Android.
+- Connecting WebDAV now checks that your server can save notes.
+
+### Fixed
+- WebDAV: sync no longer stops after your first change.
+- Bin cleanup no longer deletes notes restored on another device.
+- No more long freeze on opening with hundreds of notes.
+- Searching and deleting no longer freeze with hundreds of notes.
+- Phones: OneDrive sync no longer gets stuck after a restart.
+- OneDrive: clearer message when you're offline.
+- Linux: a locked keyring no longer stops the app opening.
+
+## [6.5.0] - 2026-12-17
+
+### Added
+- Linux app: AppImage, .deb and .rpm.
+- Encryption now uses a password, separate from your PIN.
+- Change your encryption password in Settings.
+- "Start over" when nobody remembers the encryption password.
+- Notice when another device still syncs with an older version.
+- Android: WebDAV works with http:// and self-signed certificates.
+- Sync settings show your Dropbox account.
+
+### Changed
+- Your existing PIN becomes your encryption password.
+- New App Lock PINs are 4 digits.
+- "Forgot PIN?" now keeps your notes in the cloud.
+- Stronger protection for the encryption key stored in your cloud.
+- Turning encryption off now syncs straight away.
+
+### Fixed
+- Google Drive: an interrupted sync no longer leaves notes unreadable.
+- "Keep Cloud Data" restores your notes if the sync fails.
+- Opening encrypted cloud notes no longer turns on App Lock.
+- Clearer sync messages when connecting a device for the first time.
+- iPhone and iPad: WebDAV sync no longer misses other devices' changes.
+- iPhone and iPad: turning on encryption encrypts WebDAV notes reliably.
+- iPhone and iPad: first WebDAV connection works on home networks.
+- iPhone and iPad: widgets no longer show yellow and red stripes.
+- iPhone and iPad: the Widget Theme setting now works.
+- Items ticked in a widget stay ticked when editing.
+- iPhone: the screen no longer stays zoomed after entering PINs.
+- iPhone and iPad: sign-in prompts name the app Open Keep.
+- Linux (.deb and .rpm): OneDrive and Dropbox sign-in now finishes.
+- Grid view no longer breaks after switching from list view.
+- F-Droid: updates arrive again.
+
+## [6.4.6] - 2026-12-16
+
+### Fixed
+- OneDrive no longer asks you to sign in every day.
+
+## [6.4.5] - 2026-12-15
+
+### Added
+- Arabic, German, Spanish, French and Brazilian Portuguese translations.
+- Choose the app's language in Settings.
+- Widgets and the Windows tray follow the app's language.
+
+### Fixed
+- Android: changing your Supporter amount no longer fails.
+
 ## [6.4.4] - 2026-12-14
 
 ### Fixed

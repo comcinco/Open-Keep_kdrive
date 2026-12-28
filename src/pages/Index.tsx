@@ -1,11 +1,13 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, lazy, Suspense } from "react";
+import { readsRightToLeft, t } from "@/i18n";
 import { Note } from "@/types/note";
 import { loadNotes, saveNote as localSaveNote, deleteNote as localDeleteNote, getLegacyWebNotes, migrateWebNotes, isWebReadFailed } from "@/lib/note-storage";
 import { deleteImage } from "@/lib/image-storage";
 import { Capacitor } from "@capacitor/core";
 import { hasNativeStorage } from "@/lib/platform";
 import NoteCard from "@/components/NoteCard";
+import EmptyNotes, { type EmptyNotesView } from "@/components/EmptyNotes";
 import SortableNoteCard from "@/components/SortableNoteCard";
 import { createPortal } from "react-dom";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
@@ -16,11 +18,15 @@ import { compareNotes, isSortMode, planMove, positionForNewNote, withLatestPosit
 import { useGoogleDrive, isGoogleDriveAuthBusy, isGoogleDriveScopeBlocked } from "@/hooks/use-google-drive";
 import { useOneDrive } from "@/hooks/use-one-drive";
 import { useWebDav } from "@/hooks/use-webdav";
+import { useFolderSync } from "@/hooks/use-folder-sync";
+import { hasFolderChanged } from "@/lib/folder-sync";
+import { providerInText } from "@/lib/sync-conflict-wording";
 import { useKDrive } from "@/hooks/use-kdrive";
 import { useDropbox } from "@/hooks/use-dropbox";
 import { Loader2 } from "lucide-react";
 import SidebarNav from "@/components/SidebarNav";
 import EditLabels from "@/components/EditLabels";
+import EmptyBinDialog from "@/components/EmptyBinDialog";
 import AddNoteOptions from "@/components/AddNoteOptions";
 import WelcomeMessage from "@/components/WelcomeMessage";
 import { Button } from "@/components/ui/button";
@@ -32,7 +38,7 @@ import DesktopSidebar from "@/components/DesktopSidebar";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { readCustomTags } from "@/lib/custom-tags";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useFlipLayout } from "@/hooks/use-flip-layout";
+import { useFlipLayout, useViewFade } from "@/hooks/use-flip-layout";
 import { NoteContainerTransform } from "@/lib/container-transform";
 import TopBar from "@/components/TopBar";
 import { BulbIcon } from "@/components/BulbIcon";
@@ -47,19 +53,21 @@ import { App as CapacitorApp } from "@capacitor/app";
 import { useWidgetDeepLink } from "@/hooks/use-widget-deep-link";
 import { subscribeSharedNote, takeSharedNote, type SharedNote } from "@/lib/share-intent";
 import { useMcpBridge } from "@/hooks/use-mcp-bridge";
+import { hasBackToClose } from "@/hooks/use-back-to-close";
+import { binnedNoteTombstoneTime, recordTagChange, recordTombstone } from "@/lib/tombstones";
 import { useSharedNotes } from "@/hooks/use-shared-notes";
 import { useSharedNoteLinks } from "@/lib/shared-notes/store";
 import type { ShareInvite } from "@/lib/shared-notes/invite";
-import { recordTagChange, recordTombstone } from "@/lib/tombstones";
 import { CLOUD_SYNC_REQUESTED_EVENT } from "@/lib/cloud-sync-state";
 import LaunchCard from "@/components/LaunchCard";
-import { t, tn, takeReopenSettings } from "@/lib/i18n";
 
 // How long a note sits in the Bin (isDeleted) before it's hard-removed, either
 // by the auto-cleanup sweep below or by a manual "Delete Forever". Manual
 // permanent delete is gated on this too. Since C3-01 a hard delete records a
 // tombstone that stops other devices merging the note back in, but app versions
 // before that ignore tombstones, so the gate stays until few devices run them.
+// "Empty bin" isn't gated: it asks first, and on those old versions the notes only
+// stay in that device's own Bin until its 30 days are up.
 // Split out of the startup bundle so the note list appears sooner. The editor
 // (TipTap/ProseMirror) and Settings load once the notes are on screen.
 const loadSettingsDialog = () => import("@/components/SettingsDialog");
@@ -89,6 +97,9 @@ const BIN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const noSortingTransforms: SortingStrategy = () => null;
 const noop = () => {};
 
+/** How often a connected sync folder is checked while the app is on screen. */
+const FOLDER_CHECK_MS = 30_000;
+
 const Index = () => {
   const [notes, setNotes] = useState<Note[]>([]);
   // Starts true: Index now mounts BEFORE the database has been opened, so an empty
@@ -103,6 +114,9 @@ const Index = () => {
   const [editorMorph, setEditorMorph] = useState(false);
   const [shouldAutoFocus, setShouldAutoFocus] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | undefined>(undefined);
+  // The notes as last re-read after a widget or the MCP bridge may have written to
+  // the database, so an open editor can pick up a newer version of its note.
+  const [reloadedNotes, setReloadedNotes] = useState<Note[]>();
   const [searchTerm, setSearchTerm] = useState("");
   const [searchParams] = useSearchParams();
   const [selectedTag, setSelectedTag] = useState<string | null>(searchParams.get("tag"));
@@ -115,8 +129,9 @@ const Index = () => {
   });
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [isSheetOpen, setIsSheetOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(takeReopenSettings);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isEditLabelsOpen, setIsEditLabelsOpen] = useState(false);
+  const [isEmptyBinOpen, setIsEmptyBinOpen] = useState(false);
   const [selectedNoteIds, setSelectedNoteIds] = useState<Set<string>>(new Set());
   const [exitingNoteIds, setExitingNoteIds] = useState<Set<string>>(new Set());
   const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
@@ -175,14 +190,24 @@ const Index = () => {
 
           if (widgetAction.type === "open-note") {
             // Wait until notes have loaded at least once before giving up.
-            const note = notes.find((n) => n.id === widgetAction.noteId);
-            if (note && !note.isDeleted) {
+            if (!notesLoadedRef.current) return;
+            // Read the note again first: the widget that was tapped may have just
+            // changed it, and opening the copy in memory would write that change away.
+            // The action stays pending until then, so locking meanwhile doesn't lose it.
+            const { noteId } = widgetAction;
+            let cancelled = false;
+            void loadNotes().catch(() => null).then((stored) => {
+              if (cancelled) return;
+              if (stored) {
+                setNotes(stored);
+                setReloadedNotes(stored);
+              }
+              const note = (stored ?? notes).find((n) => n.id === noteId);
               // eslint-disable-next-line react-hooks/immutability -- widget-action effect runs after render, when the handler is declared; reordering would change effect order
-              handleEditNote(note);
+              if (note && !note.isDeleted) handleEditNote(note);
               clearAction();
-            } else if (notesLoadedRef.current) {
-              clearAction();
-            }
+            });
+            return () => { cancelled = true; };
           }
           // isLoading is a dep so a still-pending action is re-evaluated once
           // notesLoadedRef flips, even if that load produced no new notes array.
@@ -190,19 +215,19 @@ const Index = () => {
 
   const getHeaderContent = () => {
     if (selectedTag === "archive") {
-      return <span className="text-header-foreground">{t("Archive")}</span>;
+      return <span className="text-header-foreground line-clamp-2 leading-tight">{t("Archive", { context: "section" })}</span>;
     }
     if (selectedTag === "bin") {
-      return <span className="text-header-foreground">{t("Bin")}</span>;
+      return <span className="text-header-foreground line-clamp-2 leading-tight">{t("Bin")}</span>;
     }
     if (selectedTag) {
-      return <span className="text-header-foreground truncate max-w-[150px]">{selectedTag}</span>;
+      return <span dir="auto" className="text-header-foreground truncate max-w-[150px]">{selectedTag}</span>;
     }
     return (
       !Capacitor.isNativePlatform() && (
         // Hidden below lg (phones/tablets) to give the search bar the room.
         <div className="hidden lg:flex items-center">
-          <BulbIcon className="mr-2 h-6 w-6 flex-shrink-0" />
+          <BulbIcon className="me-2 h-6 w-6 flex-shrink-0" />
           <span className="text-header-foreground">Keep</span>
         </div>
       )
@@ -214,6 +239,7 @@ const Index = () => {
   const oneDrive = useOneDrive();
   const dropbox = useDropbox();
   const webDav = useWebDav();
+  const folderSync = useFolderSync();
   const kDrive = useKDrive();
 
   const activeService = useMemo(() => {
@@ -221,9 +247,10 @@ const Index = () => {
     if (oneDrive.isConnected) return { ...oneDrive, name: "OneDrive" };
     if (dropbox.isConnected) return { ...dropbox, name: "Dropbox" };
     if (webDav.isConnected) return { ...webDav, name: "WebDAV" };
+    if (folderSync.isConnected) return { ...folderSync, name: "Folder" };
     if (kDrive.isConnected) return { ...kDrive, name: "kDrive" };
     return null;
-  }, [googleDrive.isConnected, oneDrive.isConnected, dropbox.isConnected, webDav.isConnected, kDrive.isConnected, googleDrive, oneDrive, dropbox, webDav, kDrive]);
+  }, [googleDrive.isConnected, oneDrive.isConnected, dropbox.isConnected, webDav.isConnected, folderSync.isConnected, kDrive.isConnected, googleDrive, oneDrive, dropbox, webDav, folderSync, kDrive]);
 
   // Pull to Refresh State
   const [pullStartPoint, setPullStartPoint] = useState(0);
@@ -245,8 +272,9 @@ const Index = () => {
   // `notes` in React state can be stale at any moment.
   const refreshNotesFromDb = useCallback(async () => {
     try {
-      const reloadedNotes = await loadNotes();
-      setNotes(reloadedNotes);
+      const stored = await loadNotes();
+      setNotes(stored);
+      setReloadedNotes(stored);
       setDbUnavailable(false);
     } catch (error) {
       console.error("Failed to reload notes from the database:", error);
@@ -342,7 +370,7 @@ const Index = () => {
     // storage-full toast, where the user is trying to rescue their data.
     showSuccess(
       binnedCount > 0
-        ? t("Exported all notes ({binnedCount} in the bin were not included)", { binnedCount })
+        ? t("Exported all notes ({{count}} in the bin were not included)", { count: binnedCount })
         : t("Exported all notes")
     );
   };
@@ -377,13 +405,15 @@ const Index = () => {
     }
   };
 
-  const persistDelete = async (id: string) => {
+  /** Permanently deletes a note in the Bin. False if it couldn't be deleted. */
+  const persistDelete = async (note: Note): Promise<boolean> => {
     try {
       // Every permanent delete comes through here. Record it first, so a sync that
       // runs straight after can't merge a remote copy back in (C3-01).
-      recordTombstone(id);
-      await localDeleteNote(id);
+      recordTombstone(note.id, binnedNoteTombstoneTime(note));
+      await localDeleteNote(note.id);
       triggerEditAutoSync();
+      return true;
     } catch (error) {
       console.error("Failed to delete note:", error);
       showError(t("Failed to delete note."));
@@ -394,6 +424,7 @@ const Index = () => {
       } catch {
         setDbUnavailable(true);
       }
+      return false;
     }
   };
 
@@ -408,7 +439,7 @@ const Index = () => {
   };
 
   const saveNote = (note: Note) => trackWrite(persistNote(note));
-  const deleteNote = (id: string) => trackWrite(persistDelete(id));
+  const deleteNote = (note: Note) => trackWrite(persistDelete(note));
 
   // Sync as soon as the editor closes (done, delete or archive), instead of
   // waiting out the 30s timer. Only when there's something to send: the timer
@@ -469,9 +500,8 @@ const Index = () => {
   // tick silently reverted. This is a row scan on an already-open Room instance
   // (~60ms), not the ~610ms SQLCipher open, which happens once at startup.
   //
-  // Safe while the editor is open: NoteEditor only re-hydrates from `initialNote`
-  // when it (re)opens or the note id changes, neither of which a setNotes() here
-  // triggers, so in-progress edits are not clobbered.
+  // Safe while the editor is open: NoteEditor takes over a newer stored version of
+  // its note only when it has no unsaved edits, so those are not clobbered.
   useEffect(() => {
     const setupResumeListener = async () => {
       const listener = await CapacitorApp.addListener('appStateChange', ({ isActive }) => {
@@ -490,6 +520,28 @@ const Index = () => {
       listenerPromise.then(listener => listener.remove());
     };
   }, [activeService, performAutoSync, refreshNotesFromDb]);
+
+  // A sync folder changes on its own, when Syncthing brings another device's notes,
+  // so look at it while the app is on screen. Looking only lists the files.
+  const isFolderActive = activeService?.name === "Folder";
+  useEffect(() => {
+    if (!isFolderActive || isLoading) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void hasFolderChanged().then((changed) => { if (changed) void performAutoSync(); });
+    }, FOLDER_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [isFolderActive, isLoading, performAutoSync]);
+
+  // The phone apps have no sync button up here to say that the folder can't be
+  // opened, and Android takes access away for good when a folder is moved or
+  // renamed. Said once each time it's lost; Sync Options has the way back.
+  const isFolderLost = isFolderActive && folderSync.status === "unavailable";
+  useEffect(() => {
+    if (isFolderLost && Capacitor.isNativePlatform()) {
+      showError(t("Open Keep can't open your sync folder. If you moved or renamed it, choose it again in Sync Options."), { duration: 10000 });
+    }
+  }, [isFolderLost]);
 
   // Warn before closing the tab/window if a cloud provider is connected and an
   // edit hasn't made it out yet — otherwise closing right after an edit can
@@ -547,7 +599,7 @@ const Index = () => {
         if (syncResult && syncResult.status === "success") {
           const loadedNotes = await loadNotes(); // Reload local notes after sync
           setNotes(loadedNotes);
-          showSuccess(t("Synced with {name}", { name: activeService.name }));
+          showSuccess(t("Synced with {{service}}", { service: providerInText(activeService.name) }));
         } else if (syncResult && syncResult.status === "conflict") {
           // Open Sync Dialog to handle conflict
           window.dispatchEvent(new CustomEvent("open-sync-conflict", {
@@ -599,16 +651,18 @@ const Index = () => {
 
       // AUTO-DELETE CLEANUP (30 days)
       const now = Date.now();
-      const notesToPermanentlyDelete = loadedNotes.filter(n => n.isDeleted && n.deletedAt && (now - n.deletedAt > BIN_RETENTION_MS));
-      if (notesToPermanentlyDelete.length === 0) return;
+      const isExpired = (n: Note) => n.isDeleted && n.deletedAt && (now - n.deletedAt > BIN_RETENTION_MS);
+      if (!loadedNotes.some(isExpired)) return;
 
-      console.log(`Cleaning up ${notesToPermanentlyDelete.length} old deleted notes`);
       try {
+        // Read again: a sync may have brought in a restore from another device since.
+        const notesToPermanentlyDelete = (await loadNotes()).filter(isExpired);
+        console.log(`Cleaning up ${notesToPermanentlyDelete.length} old deleted notes`);
         await Promise.all(notesToPermanentlyDelete.map(async n => {
           if (n.images && n.images.length > 0) {
             await Promise.all(n.images.map(deleteImage));
           }
-          await deleteNote(n.id);
+          await deleteNote(n);
         }));
         const idsToDelete = new Set(notesToPermanentlyDelete.map(n => n.id));
         setNotes(prev => prev.filter(n => !idsToDelete.has(n.id)));
@@ -671,10 +725,15 @@ const Index = () => {
   useEffect(() => {
     const setupBackButton = async () => {
       const listener = await CapacitorApp.addListener("backButton", ({ canGoBack }) => {
-        if (isEditLabelsOpen) {
+        if (hasBackToClose()) {
+          // The topmost open menu, dialog or note (use-back-to-close.ts)
+          window.history.back();
+        } else if (isEditLabelsOpen) {
           setIsEditLabelsOpen(false);
         } else if (isSheetOpen) {
           setIsSheetOpen(false);
+        } else if (isFileInfoOpen) {
+          setIsFileInfoOpen(false); // Opened from the selection bar: keep the selection
         } else if (selectedNoteIds.size > 0) {
           setSelectedNoteIds(new Set()); // Clear selection
         } else if (canGoBack) {
@@ -694,7 +753,7 @@ const Index = () => {
     return () => {
       listenerPromise.then(listener => listener.remove());
     };
-  }, [isEditLabelsOpen, isSheetOpen, selectedNoteIds]);
+  }, [isEditLabelsOpen, isSheetOpen, isFileInfoOpen, selectedNoteIds]);
 
   const handleSaveNote = async (noteToSave: Note): Promise<boolean> => {
     // `!isLoading` matters: during the initial open `notes` is [] but unread, and a user
@@ -829,7 +888,7 @@ const Index = () => {
       if (note.images && note.images.length > 0) {
         await Promise.all(note.images.map(deleteImage));
       }
-      void deleteNote(id);
+      void deleteNote(note);
       setTimeout(() => {
         setNotes((prevNotes) => prevNotes.filter((n) => n.id !== id));
         setExitingNoteIds(prev => {
@@ -990,6 +1049,11 @@ const Index = () => {
     return { pinnedNotes: pinned, otherNotes: others };
   }, [filteredNotes]);
 
+  // The bin says what it's for whether or not it has notes in it.
+  const emptyView: EmptyNotesView | null = searchTerm ? "search"
+    : selectedTag === "archive" ? "archive"
+    : selectedTag === "bin" ? null
+    : selectedTag ? "label" : "notes";
   const showPinnedSections = pinnedNotes.length > 0 && selectedTag !== "archive" && selectedTag !== "bin";
 
   // Drag and drop into a custom order (docs/plans/custom-note-order.md). Not in
@@ -1049,9 +1113,11 @@ const Index = () => {
   const otherGridRef = useRef<HTMLDivElement>(null);
   const allGridRef = useRef<HTMLDivElement>(null);
   const layoutKey = (list: Note[]) => viewMode + "|" + list.map((n) => n.id).join(",");
-  useFlipLayout(pinnedGridRef, layoutKey(pinnedOrdered));
-  useFlipLayout(otherGridRef, layoutKey(otherOrdered));
-  useFlipLayout(allGridRef, layoutKey(allOrdered));
+  const viewKey = selectedTag ?? "";
+  useFlipLayout(pinnedGridRef, layoutKey(pinnedOrdered), viewKey);
+  useFlipLayout(otherGridRef, layoutKey(otherOrdered), viewKey);
+  useFlipLayout(allGridRef, layoutKey(allOrdered), viewKey);
+  useViewFade(scrollContainerRef, viewKey);
 
   const handleNewTextNote = () => {
     const newNoteSkeleton: Note = {
@@ -1229,7 +1295,7 @@ const Index = () => {
         ids.forEach(id => next.delete(id));
         return next;
       });
-      showSuccess(selectedNotes.length === 1 ? t("Note archived") : t("{count} notes archived", { count: selectedNotes.length }), {
+      showSuccess(selectedNotes.length === 1 ? t("Note archived") : t("{{count}} notes archived", { count: selectedNotes.length }), {
         action: {
           label: t("Undo"),
           onClick: async () => {
@@ -1284,7 +1350,7 @@ const Index = () => {
         ids.forEach(id => next.delete(id));
         return next;
       });
-      showSuccess(selectedNotes.length === 1 ? t("Note unarchived") : t("{count} notes unarchived", { count: selectedNotes.length }), {
+      showSuccess(selectedNotes.length === 1 ? t("Note unarchived") : t("{{count}} notes unarchived", { count: selectedNotes.length }), {
         action: {
           label: t("Undo"),
           onClick: async () => {
@@ -1332,7 +1398,7 @@ const Index = () => {
           if (n.images && n.images.length > 0) {
             await Promise.all(n.images.map(deleteImage));
           }
-          await deleteNote(n.id);
+          await deleteNote(n);
         }));
 
         setTimeout(() => {
@@ -1347,7 +1413,7 @@ const Index = () => {
       }
 
       if (blockedCount > 0) {
-        showError(tn(blockedCount, "{count} note can't be deleted yet — the Bin removes notes automatically after 30 days.", "{count} notes can't be deleted yet — the Bin removes notes automatically after 30 days."));
+        showError(t("{{count}} notes can't be deleted yet — the Bin removes notes automatically after 30 days.", { count: blockedCount }));
       }
     } else {
       const ids = Array.from(selectedNoteIds);
@@ -1385,7 +1451,7 @@ const Index = () => {
           ids.forEach(id => next.delete(id));
           return next;
         });
-        showSuccess(selectedNotes.length === 1 ? t("Note moved to Bin") : t("{count} notes moved to Bin", { count: selectedNotes.length }), {
+        showSuccess(selectedNotes.length === 1 ? t("Note moved to Bin") : t("{{count}} notes moved to Bin", { count: selectedNotes.length }), {
           action: {
             label: t("Undo"),
             onClick: async () => {
@@ -1407,6 +1473,34 @@ const Index = () => {
         });
       }, 320);
     }
+  };
+
+  /** Deletes every note in the Bin now, including any a search is hiding. */
+  const handleEmptyBin = async () => {
+    const binnedNotes = notes.filter(n => n.isDeleted);
+    if (binnedNotes.length === 0) return;
+
+    handleClearSelection();
+    const ids = binnedNotes.map(n => n.id);
+    setExitingNoteIds(prev => new Set([...prev, ...ids]));
+
+    const exitAnimation = new Promise(resolve => setTimeout(resolve, 320));
+    const results = await Promise.all(binnedNotes.map(async n => {
+      const deleted = await deleteNote(n);
+      if (deleted && n.images) await Promise.all(n.images.map(deleteImage));
+      return deleted;
+    }));
+    await exitAnimation;
+
+    const deletedIds = new Set(ids.filter((_, i) => results[i]));
+    setNotes(prev => prev.filter(n => !deletedIds.has(n.id)));
+    setExitingNoteIds(prev => {
+      const next = new Set(prev);
+      ids.forEach(id => next.delete(id));
+      return next;
+    });
+    // A failed delete has shown its own message.
+    if (deletedIds.size === ids.length) showSuccess(t("Bin emptied"));
   };
 
   const handleBulkRestore = async () => {
@@ -1511,7 +1605,7 @@ const Index = () => {
         if (shouldAdd) {
           if (!newTags.includes(tag)) newTags = [...newTags, tag];
         } else {
-          newTags = newTags.filter(t => t !== tag);
+          newTags = newTags.filter(existing => existing !== tag);
         }
         const updated = { ...note, tags: newTags, updatedAt: now };
         updates.push(updated);
@@ -1534,7 +1628,7 @@ const Index = () => {
 
     // Update custom tags if necessary
     setCustomTags(prev => {
-      const newTags = prev.map(t => t === oldTag ? newTag : t);
+      const newTags = prev.map(existing => existing === oldTag ? newTag : existing);
       // Deduplicate
       return Array.from(new Set(newTags));
     });
@@ -1547,7 +1641,7 @@ const Index = () => {
 
     const newNotes = notes.map(note => {
       if (note.tags.includes(oldTag)) {
-        let newTags = note.tags.map(t => t === oldTag ? newTag : t);
+        let newTags = note.tags.map(existing => existing === oldTag ? newTag : existing);
         // Deduplicate in case merge happen
         newTags = Array.from(new Set(newTags));
 
@@ -1569,14 +1663,14 @@ const Index = () => {
   const handleDeleteTag = async (tagToDelete: string) => {
     // Remove from custom tags, and record it so sync doesn't bring it back (C1-19)
     recordTagChange(tagToDelete, true);
-    setCustomTags(prev => prev.filter(t => t !== tagToDelete));
+    setCustomTags(prev => prev.filter(existing => existing !== tagToDelete));
 
     const now = Date.now();
     const updates: Note[] = [];
 
     const newNotes = notes.map(note => {
       if (note.tags.includes(tagToDelete)) {
-        const newTags = note.tags.filter(t => t !== tagToDelete);
+        const newTags = note.tags.filter(existing => existing !== tagToDelete);
         const updated = { ...note, tags: newTags, updatedAt: now };
         updates.push(updated);
         return updated;
@@ -1593,14 +1687,14 @@ const Index = () => {
 
     // Check if it already exists
     if (uniqueTags.includes(tag)) {
-      showSuccess(t("Label \"{tag}\" already exists", { tag }));
+      showSuccess(t("Label \"{{label}}\" already exists", { label: tag }));
       return;
     }
 
     // Recorded so re-creating a label deleted earlier (here or elsewhere) sticks (C1-19)
     recordTagChange(tag, false);
     setCustomTags(prev => [...prev, tag]);
-    showSuccess(t("Label \"{tag}\" created", { tag }));
+    showSuccess(t("Label \"{{label}}\" created", { label: tag }));
   };
 
   // Quietly adds or removes one label from the list, recording it for sync like any
@@ -1609,7 +1703,7 @@ const Index = () => {
     recordTagChange(tag, !present);
     setCustomTags(prev => present
       ? (prev.includes(tag) ? prev : [...prev, tag])
-      : prev.filter(t => t !== tag));
+      : prev.filter(existing => existing !== tag));
   };
 
   // Open Keep MCP Bridge -- lets a paired AI tool read/search/create/edit
@@ -1621,13 +1715,13 @@ const Index = () => {
 
   const mainContent = (
     <div
-      className="flex flex-col flex-1 h-full min-h-0"
+      className="flex flex-col flex-1 h-full min-h-0 min-w-0"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       style={{
         transform: `translateY(${pullChange > 0 ? pullChange : 0}px)`,
-        transition: isRefreshing ? 'transform 200ms cubic-bezier(0.2, 0, 0, 1)' : pullChange === 0 ? 'transform 300ms cubic-bezier(0.05, 0.7, 0.1, 1)' : 'none',
+        transition: isRefreshing ? 'transform 200ms cubic-bezier(0.2, 0, 0, 1)' : pullChange === 0 ? 'transform 400ms var(--ease-spring)' : 'none',
         willChange: pullChange > 0 || isRefreshing ? 'transform' : 'auto',
       }}
     >
@@ -1682,8 +1776,15 @@ const Index = () => {
           </div>
         )}
         {selectedTag === "bin" && (
-          <div className="text-center italic text-muted-foreground mb-4">
-            {t("Notes in the bin will be deleted after 30 days.")}
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 mb-4">
+            <span className="text-center italic text-muted-foreground">
+              {t("Notes in the bin will be deleted after 30 days.")}
+            </span>
+            {notes.some(n => n.isDeleted) && (
+              <Button variant="text" size="sm" onClick={() => setIsEmptyBinOpen(true)}>
+                {t("Empty bin")}
+              </Button>
+            )}
           </div>
         )}
 
@@ -1706,7 +1807,7 @@ const Index = () => {
               "pt-4 w-full",
               viewMode === "grid"
                 ? "columns-2 sm:columns-2 md:columns-3 lg:columns-4 xl:columns-5"
-                : "flex flex-col space-y-4"
+                : "flex flex-col"
             )}
             style={viewMode === "grid" ? {
               columnGap: isMobile ? "0.5rem" : "1rem",
@@ -1715,7 +1816,7 @@ const Index = () => {
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <div
                 key={i}
-                className="mb-2 sm:mb-4 break-inside-avoid rounded-lg border border-border bg-card p-4"
+                className="mb-2 md:mb-4 break-inside-avoid rounded-lg border border-border bg-card p-4"
               >
                 <Skeleton className="h-4 w-2/3 mb-3" />
                 <Skeleton className="h-3 w-full mb-2" />
@@ -1725,6 +1826,7 @@ const Index = () => {
             ))}
           </div>
         )}
+        {!isLoading && !dbUnavailable && filteredNotes.length === 0 && emptyView && <EmptyNotes view={emptyView} />}
         <DndContext {...reorder.contextProps}>
         {!isLoading && showPinnedSections ? (
           <div className="pt-4 space-y-6 w-full">
@@ -1739,7 +1841,7 @@ const Index = () => {
                     "w-full",
                     viewMode === "grid"
                       ? "columns-2 sm:columns-2 md:columns-3 lg:columns-4 xl:columns-5"
-                      : "flex flex-col space-y-4"
+                      : "flex flex-col"
                   )}
                   style={viewMode === "grid" ? {
                     columnGap: isMobile ? "0.5rem" : "1rem",
@@ -1781,7 +1883,7 @@ const Index = () => {
                     "w-full",
                     viewMode === "grid"
                       ? "columns-2 sm:columns-2 md:columns-3 lg:columns-4 xl:columns-5"
-                      : "flex flex-col space-y-4"
+                      : "flex flex-col"
                   )}
                   style={viewMode === "grid" ? {
                     columnGap: isMobile ? "0.5rem" : "1rem",
@@ -1820,7 +1922,7 @@ const Index = () => {
               "pt-4 w-full",
               viewMode === "grid"
                 ? "columns-2 sm:columns-2 md:columns-3 lg:columns-4 xl:columns-5"
-                : "flex flex-col space-y-4"
+                : "flex flex-col"
             )}
             style={viewMode === "grid" ? {
               columnGap: isMobile ? "0.5rem" : "1rem",
@@ -1886,6 +1988,7 @@ const Index = () => {
         onSave={handleSaveNote}
         onDelete={handleDeleteNote}
         initialNote={editingNote}
+        reloadedNotes={reloadedNotes}
         availableTags={uniqueTags}
         autoFocus={shouldAutoFocus}
         focusTarget={(localStorage.getItem("default-typing-area") as "title" | "body") || "body"}
@@ -1900,6 +2003,7 @@ const Index = () => {
         onClose={() => setIsSettingsOpen(false)}
         notes={notes}
         aiBridge={aiBridge}
+        syncService={activeService}
         onShareInvite={setShareInvite}
         onImportNotes={async (importedNotes) => {
           let anyTrimmed = false;
@@ -1955,18 +2059,18 @@ const Index = () => {
   );
 
   const topBarStartAdornment = (
-    <div className="flex items-center">
+    <div className="flex items-center min-w-0">
       {isMobile ? (
         <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
           <SheetTrigger asChild>
-            <Button variant="ghost" size="icon" className="mr-2">
-              <Menu className="h-6 w-6 text-muted-foreground" />
+            <Button variant="ghost" size="icon" aria-label={t("Navigation menu")}>
+              <Menu className="text-muted-foreground" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-64 p-0 bg-sidebar dark:bg-sidebar text-sidebar-foreground border-r-sidebar-border pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))] flex flex-col" aria-describedby={undefined}>
+          <SheetContent side={readsRightToLeft() ? "right" : "left"} className="w-64 p-0 bg-sidebar dark:bg-sidebar text-sidebar-foreground border-sidebar-border pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))] flex flex-col" aria-describedby={undefined}>
             <SheetTitle className="sr-only">{t("Navigation menu")}</SheetTitle>
             <div className="p-4 text-2xl font-bold text-sidebar-primary flex items-center shrink-0">
-              <Lightbulb className="mr-2 h-6 w-6 text-highlight" fill="currentColor" />
+              <Lightbulb className="me-2 h-6 w-6 text-highlight" fill="currentColor" />
               <span className="text-header-foreground">Keep</span>
             </div>
             <SidebarNav
@@ -1977,11 +2081,11 @@ const Index = () => {
           </SheetContent>
         </Sheet>
       ) : (
-        <Button variant="ghost" size="icon" className="mr-2" onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}>
-          <Menu className="h-6 w-6 text-muted-foreground" />
+        <Button variant="ghost" size="icon" className="me-2" onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)} aria-label={t("Navigation menu")}>
+          <Menu className="text-muted-foreground" />
         </Button>
       )}
-      <div className="text-xl font-bold flex items-center">
+      <div className="text-lg sm:text-xl font-bold flex items-center min-w-0">
         {getHeaderContent()}
       </div>
     </div>
@@ -2023,7 +2127,13 @@ const Index = () => {
           onTagToggle={handleTagToggle}
         />
 
-        {isFileInfoOpen && selectedNoteIds.size === 1 && (() => {
+        <EmptyBinDialog
+          isOpen={isEmptyBinOpen}
+          onOpenChange={setIsEmptyBinOpen}
+          onConfirm={() => void handleEmptyBin()}
+        />
+
+        {selectedNoteIds.size === 1 && (() => {
           const singleNote = notes.find(n => selectedNoteIds.has(n.id));
           return singleNote ? (
             <FileInfo

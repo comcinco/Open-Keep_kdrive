@@ -27,7 +27,7 @@ export const PRIVACY_POLICY: LegalDoc = {
   title: "Privacy Policy",
   updated: "28 December 2026",
   intro:
-    "Open Keep (\"we\", \"us\") is a free, open-source note-taking app for Android, iPhone and iPad, Windows and the web (app.openkeep.net), made by Jack Barker Apps in the United Kingdom. This policy explains what data the app and its websites handle, and your rights under UK GDPR, EU GDPR and the CCPA/CPRA.",
+    "Open Keep (\"we\", \"us\") is a free, open-source note-taking app for Android, iPhone and iPad, Windows, Linux and the web (app.openkeep.net), made by Jack Barker Apps in the United Kingdom. This policy explains what data the app and its websites handle, and your rights under UK GDPR, EU GDPR and the CCPA/CPRA.",
   sections: [
     {
       title: "The short version",
@@ -41,6 +41,7 @@ export const PRIVACY_POLICY: LegalDoc = {
         "Your notes, images and labels are stored on your device, not on our servers. We cannot read, recover or delete them.",
         "Android and iPhone/iPad: set a PIN in Settings to encrypt the database on your device, and the copies you sync to the cloud, with AES-256.",
         "Windows: the database on your device is always encrypted with AES-256, with its key held in Windows Credential Manager. A PIN also encrypts the copies you sync to the cloud.",
+        "Linux: the database on your device is always encrypted with AES-256, with its key held in your system keyring (such as GNOME Keyring or KDE Wallet). If your computer has no keyring, the key is kept only locked by your PIN, so the app asks for your PIN each time it starts; without a PIN, the database is then not protected from anyone who can read your files. A PIN also encrypts the copies you sync to the cloud.",
         "Web app: notes are kept in your browser's storage on your device. A PIN encrypts the copies you sync to the cloud with AES-256; the notes in your browser itself are not encrypted.",
         "You can delete your local data at any time by uninstalling the app or clearing your browser data.",
       ],
@@ -49,7 +50,8 @@ export const PRIVACY_POLICY: LegalDoc = {
       title: "Optional cloud sync",
       body: [
         "You can choose to sync notes with Dropbox, Google Drive, OneDrive, Infomaniak kDrive or a WebDAV server (such as Nextcloud). If you have set a PIN, notes are encrypted on your device before upload. They go straight from your device to the provider you choose. Your sign-in for that provider stays on your device.",
-        "For Google Drive, sign-in codes and token refreshes pass through our server (Supabase) so they can be exchanged with Google; they are not stored. The provider's own privacy policy applies to files stored with it. You can delete cloud data by removing the Open Keep folder from your storage. We, not the storage provider, are responsible for the privacy, security and integrity of the data Open Keep collects or accesses through your cloud storage.",
+        "For Google Drive, and for OneDrive in the web app, sign-in codes and token refreshes pass through our server (Supabase) so they can be exchanged with Google or Microsoft; they are not stored. The provider's own privacy policy applies to files stored with it. You can delete cloud data by removing the Open Keep folder from your storage. We, not the storage provider, are responsible for the privacy, security and integrity of the data Open Keep collects or accesses through your cloud storage.",
+        "You can instead sync through a folder on your device. Open Keep then reads and writes its own files in the folder you choose and sends them nowhere; the app you use to copy the folder between devices, such as Syncthing, does that. If you set an encryption password, the notes in the folder are encrypted. If you don't, anyone who can open the folder can read them.",
       ],
     },
     {
@@ -62,11 +64,11 @@ export const PRIVACY_POLICY: LegalDoc = {
     {
       title: "What the app sends to us",
       body: [
-        "Anonymous ID: the app signs in anonymously with Supabase, which gives your install a random ID (shown in Settings) that isn't linked to your name, email or device. Once a day at most, the app records the date it was last used, so that IDs unused for 3 months can be deleted automatically.",
+        "Anonymous ID: the app signs in anonymously with Supabase, which gives your install a random ID (shown in Settings) that isn't linked to your name, email or device. Once a day at most, the app records the date it was last used, so that IDs unused for 3 months can be deleted automatically, and which kind of Open Keep it is (Android from Google Play or F-Droid, iPhone or iPad, web, Windows or Linux), so we can count how many people use each.",
         "Feedback: if you answer \"Would you recommend Open Keep?\", we receive your answer, any comments you write and the date, stored against your anonymous ID. After a thumbs up, the App Store or Google Play may show its own rating card; anything you do there goes to Apple or Google, not us.",
-        "Error reports: the app uses Sentry to report crashes and errors, with device and app details (such as operating system, app version and the error itself) and a sample of performance data. For a share of sessions, and for sessions where an error happens, Sentry records a replay of the screen with all text and images masked, so your note content is not captured.",
-        "Page views: the web app at app.openkeep.net is hosted by Vercel, which counts page views with Vercel Web Analytics. It uses no cookies and doesn't identify you. The phone and Windows apps don't use it.",
-        "Update checks: the Windows app checks GitHub for new versions, which shares your IP address with GitHub as any download does.",
+        "Error reports: the app uses Sentry to report crashes and errors, with device and app details (such as operating system, app version and the error itself) and a sample of performance data.",
+        "Page views: the web app at app.openkeep.net is hosted by Vercel, which counts page views with Vercel Web Analytics. It uses no cookies and doesn't identify you. The phone and desktop apps don't use it.",
+        "Update checks: the Windows and Linux apps check GitHub for new versions, which shares your IP address with GitHub as any download does.",
       ],
     },
     {
@@ -99,13 +101,13 @@ export const PRIVACY_POLICY: LegalDoc = {
     {
       title: "Self-hosted Open Keep",
       body: [
-        "If you use a copy of Open Keep that someone runs on their own server, it doesn't contact Supabase or Vercel Web Analytics, and only syncs with WebDAV. Whoever runs that server is responsible for it.",
+        "If you use a copy of Open Keep that someone runs on their own server, it doesn't contact Supabase or Vercel Web Analytics, and only syncs with WebDAV or a folder on your device. Whoever runs that server is responsible for it.",
       ],
     },
     {
       title: "Who we share data with",
       body: [
-        "We never sell data or share it for anyone else's own use. These providers process it only to run Open Keep: Supabase (anonymous ID, feedback and the Google Drive sign-in exchange), Sentry (error reports), Vercel (web app hosting and page views), GitHub (Windows app updates), SiteGround and Google Analytics (openkeep.net only), and Dropbox, Google Drive and Microsoft OneDrive (only if you choose them for sync). All data is sent over encrypted (HTTPS) connections.",
+        "We never sell data or share it for anyone else's own use. These providers process it only to run Open Keep: Supabase (anonymous ID, feedback and the Google Drive and OneDrive sign-in exchanges), Sentry (error reports), Vercel (web app hosting and page views), GitHub (Windows and Linux app updates), SiteGround and Google Analytics (openkeep.net only), and Dropbox, Google Drive and Microsoft OneDrive (only if you choose them for sync). All data is sent over encrypted (HTTPS) connections.",
       ],
     },
     {
@@ -140,12 +142,12 @@ export const TERMS_OF_USE: LegalDoc = {
   title: "Terms of Use",
   updated: "28 December 2026",
   intro:
-    "These terms cover your use of Open Keep, made by Jack Barker Apps in the United Kingdom (\"we\", \"us\"): the Android, iPhone and iPad, and Windows apps and the web app at app.openkeep.net (together, the \"App\"). By downloading, installing or using the App you agree to them; if you don't agree, please don't use it.",
+    "These terms cover your use of Open Keep, made by Jack Barker Apps in the United Kingdom (\"we\", \"us\"): the Android, iPhone and iPad, Windows and Linux apps and the web app at app.openkeep.net (together, the \"App\"). By downloading, installing or using the App you agree to them; if you don't agree, please don't use it.",
   sections: [
     {
       title: "What Open Keep is",
       body: [
-        "Open Keep is a note-taking app for creating and storing text notes, checklists, images and labels. It can optionally sync with cloud services you choose, such as Dropbox, Google Drive, OneDrive, Infomaniak kDrive or a WebDAV server (such as Nextcloud). It is free to use.",
+        "Open Keep is a note-taking app for creating and storing text notes, checklists, images and labels. It can optionally sync with cloud services you choose, such as Dropbox, Google Drive, OneDrive, Infomaniak kDrive or a WebDAV server (such as Nextcloud), or through a folder on your device. It is free to use.",
       ],
     },
     {

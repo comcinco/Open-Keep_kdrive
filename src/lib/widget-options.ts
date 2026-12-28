@@ -1,6 +1,6 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
+import { getLanguageSetting } from "./language-setting";
 import { setNativeWidgetOptions } from "./note-storage";
-import { getLanguage } from "@/lib/i18n";
 import { getColorTheme, isColorTheme, widgetColors } from "@/lib/color-themes";
 
 /** Colours of the home-screen widgets. "system" follows the phone, not the app's theme. */
@@ -26,16 +26,17 @@ export const getWidgetColorTheme = (): string => {
 
 /**
  * Sends the home-screen widgets what they can't read themselves: the Widget
- * theme and colours, the app's language and its sort order, all kept in localStorage. Called on
- * start and whenever any of them changes; does nothing where there are no widgets.
+ * theme and colours, the app's sort order and the Language setting, all kept in
+ * localStorage. Called on start and whenever any of them changes; does nothing
+ * where there are no widgets.
  */
 export const syncWidgetOptions = (): void => {
   const colorTheme = getWidgetColorTheme();
   void setNativeWidgetOptions({
     theme: getWidgetTheme(),
     colors: widgetColors(colorTheme === WIDGET_COLOR_SAME_AS_APP ? getColorTheme() : colorTheme),
-    language: getLanguage(),
     sort: localStorage.getItem("sort-mode") === "alphabetical" ? "alphabetical" : "recent",
+    language: getLanguageSetting(),
   });
 };
 

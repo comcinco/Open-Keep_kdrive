@@ -4,6 +4,7 @@ import { clearDropboxTokens, deleteRemoteData as deleteDropboxData } from "@/lib
 import { clearGoogleDriveScopeBlock } from "@/lib/google-drive-auth-state";
 import { clearKDriveConfig, deleteRemoteData as deleteKDriveData } from "@/lib/kdrive";
 import { clearWebDavConfig, deleteRemoteData as deleteWebDavData } from "@/lib/webdav";
+import { clearFolderConnection, deleteRemoteData as deleteFolderData, FOLDER_LAST_SYNCED_KEY } from "@/lib/folder-sync";
 
 // Imported on demand so the OneDrive client (MSAL) stays out of the startup bundle.
 const deleteOneDriveData = async () => (await import("@/lib/one-drive")).deleteRemoteData();
@@ -19,6 +20,7 @@ export const deleteAllRemoteData = async (): Promise<void> => {
         ["Dropbox", deleteDropboxData],
         ["OneDrive", deleteOneDriveData],
         ["WebDAV", deleteWebDavData],
+        ["Folder", deleteFolderData],
         ["kDrive", deleteKDriveData],
     ] as const;
 
@@ -28,6 +30,25 @@ export const deleteAllRemoteData = async (): Promise<void> => {
             console.error(`Failed to delete ${providers[i][0]} data or not authenticated`, result.reason);
         }
     });
+};
+
+export type CloudProviderName = "Google Drive" | "Dropbox" | "OneDrive" | "WebDAV" | "Folder" | "kDrive";
+
+/**
+ * Deletes the app's files (notes and both key files) from one provider, for
+ * "Start over" in the sync dialog. Throws if it fails, so nothing is synced over
+ * a half-deleted folder.
+ */
+export const deleteProviderData = async (provider: CloudProviderName): Promise<void> => {
+    const remove = {
+        "Google Drive": deleteGoogleDriveData,
+        Dropbox: deleteDropboxData,
+        OneDrive: deleteOneDriveData,
+        WebDAV: deleteWebDavData,
+        Folder: deleteFolderData,
+        kDrive: deleteKDriveData,
+    }[provider];
+    await remove();
 };
 
 /**
@@ -43,6 +64,7 @@ export const signOutOfCloudProviders = async (): Promise<void> => {
     clearGoogleDriveScopeBlock();
     clearDropboxTokens();
     clearWebDavConfig(true);
+    await clearFolderConnection();
     clearKDriveConfig(true);
     try {
         const oneDrive = await import("@/lib/one-drive");
@@ -58,6 +80,7 @@ export const signOutOfCloudProviders = async (): Promise<void> => {
         "onedrive-user-email",
         "onedrive-last-synced",
         "webdav-last-synced",
+        FOLDER_LAST_SYNCED_KEY,
         "kdrive-last-synced",
     ].forEach((key) => localStorage.removeItem(key));
 };

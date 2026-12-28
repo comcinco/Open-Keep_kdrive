@@ -1,11 +1,11 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
+import { t } from "@/i18n";
 import { consumeOAuthState, handleAuthRedirect, initDropbox } from "@/lib/dropbox";
 import { isDropboxOAuthUrl, registerOAuthRedirectHandler } from "@/lib/oauth-redirect";
 import { usesAppSignInRedirect } from "@/lib/platform";
 import { showError, showSuccess } from "@/utils/toast";
-import { t } from "@/lib/i18n";
 
 let handlerRegistered = false;
 let authInProgress = false;

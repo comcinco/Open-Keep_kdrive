@@ -1,8 +1,8 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
+import { t } from "@/i18n";
 import { Importer, ImportInput, ImportNote, ImportReport } from "../types/import";
 import { GoogleKeepImporter } from "./importers/google-keep";
 import { MarkdownImporter } from "./importers/markdown";
-import { t } from "@/lib/i18n";
 
 export class ImportManager {
   private importers: Importer[] = [

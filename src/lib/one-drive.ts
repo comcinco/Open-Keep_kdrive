@@ -2,12 +2,15 @@
 
 import { PublicClientApplication, Configuration, PopupRequest, NavigationClient, NavigationOptions, LogLevel, InteractionRequiredAuthError, INetworkModule, NetworkRequestOptions, NetworkResponse } from "@azure/msal-browser";
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
+import { clearOneDriveWebSignIn, getOneDriveWebAccessToken, hasOneDriveWebSignIn, startOneDriveWebSignIn } from "@/lib/one-drive-web-auth";
 import { expectExternalActivity } from "@/lib/app-relock";
 import { encryptData, decryptData } from "@/lib/note-storage";
 import { isCloudCopyCurrent, parseSyncData, serializeSyncData, type CloudNotes } from "@/lib/sync-data";
 import { emptySyncData, mergeSyncData, takeSide, type SyncData, type SyncMergeResult, type SyncNotesOptions } from "@/lib/sync-merge";
 import { normalizeCloudMasterKeyPayload } from "@/lib/cloud-master-key";
+import { V2_KEY_FILE_NAME } from "@/lib/cloud-key-v2";
 import { isDesktopApp, openInSystemBrowser, usesAppSignInRedirect } from "@/lib/platform";
+import { keepMsalCacheKeyInApp } from "@/lib/msal-cache-key";
 
 export const CLIENT_ID = import.meta.env.VITE_MICROSOFT_CLIENT_ID;
 const FOLDER_NAME = "Open Keep Notes";
@@ -19,11 +22,25 @@ export const REDIRECT_URI = usesAppSignInRedirect()
     ? "openkeep://auth"
     : (import.meta.env.VITE_ONEDRIVE_REDIRECT_URI || window.location.origin);
 
-class NativeNetworkClient implements INetworkModule {
+/**
+ * Phones: how long MSAL's sign-in and token requests may take. CapacitorHttp has
+ * no limit of its own, so a request caught by a network change (Wi-Fi coming up
+ * after a restart, say) could wait forever, and MSAL hands that same pending
+ * request to every later sync that needs a token, until the app restarts.
+ */
+export const NATIVE_TOKEN_REQUEST_TIMEOUT_MS = 30_000;
+
+const nativeTimeouts = {
+    connectTimeout: NATIVE_TOKEN_REQUEST_TIMEOUT_MS,
+    readTimeout: NATIVE_TOKEN_REQUEST_TIMEOUT_MS,
+};
+
+export class NativeNetworkClient implements INetworkModule {
     async sendGetRequestAsync<T>(url: string, options?: NetworkRequestOptions): Promise<NetworkResponse<T>> {
         const response = await CapacitorHttp.get({
             url: url,
             headers: options?.headers,
+            ...nativeTimeouts,
         });
         return {
             body: (typeof response.data === 'string' && response.data ? JSON.parse(response.data) : response.data) as T,
@@ -41,6 +58,7 @@ class NativeNetworkClient implements INetworkModule {
             url: url,
             headers: headers,
             data: options?.body,
+            ...nativeTimeouts,
         });
 
         let body = response.data;
@@ -139,6 +157,11 @@ const msalConfig: Configuration = {
     }
 };
 
+// Phones and desktop: keep MSAL's cache key past the app process, or the sign-in
+// is lost whenever the app restarts (see msal-cache-key.ts). Must run before MSAL
+// initializes, which is when it reads the key.
+if (usesAppSignInRedirect()) keepMsalCacheKeyInApp();
+
 export const msalInstance = new PublicClientApplication(msalConfig);
 
 // Initialize MSAL (should be called on app start or component mount)
@@ -214,6 +237,11 @@ const loginRequest: PopupRequest = {
 
 
 export const loginToOneDrive = async () => {
+    if (!usesAppSignInRedirect()) {
+        // Web: MSAL's sign-in would only last 24 hours (see one-drive-web-auth.ts).
+        await startOneDriveWebSignIn(CLIENT_ID);
+        return;
+    }
     await initOneDrive();
     if (usesAppSignInRedirect()) {
         // Sign-in happens in the browser and may never come back (tab closed,
@@ -232,6 +260,7 @@ export const loginToOneDrive = async () => {
 };
 
 export const getGraphAccessToken = async () => {
+    if (!usesAppSignInRedirect() && hasOneDriveWebSignIn()) return getOneDriveWebAccessToken();
     const account = msalInstance.getActiveAccount();
     if (!account) throw new Error("No active account! Verify a user has been signed in and setActiveAccount has been called.");
 
@@ -244,6 +273,10 @@ export const getGraphAccessToken = async () => {
     } catch (error) {
         // Only fall back to interactive if it's genuinely an interaction-required error
         if (error instanceof InteractionRequiredAuthError) {
+            // Web: an MSAL sign-in from before the web flow, now past its 24 hours.
+            // A popup would only start another 24-hour one; reconnecting uses the
+            // web flow, which lasts.
+            if (!usesAppSignInRedirect()) throw error;
             console.warn("Silent token acquisition requires interaction. Trying popup...", error);
             try {
                 const response = await msalInstance.acquireTokenPopup({
@@ -331,6 +364,37 @@ export const checkOneDriveMasterKey = async (): Promise<{ exists: boolean, fileI
 
     const payload = await downloadMasterKey(fileId);
     return { exists: true, fileId, payload };
+};
+
+const v2KeyPath = `${GRAPH_ENDPOINT}/me/drive/special/approot:/${V2_KEY_FILE_NAME}`;
+
+/** The encryption password's key file as stored, or null when there is none. */
+export const checkOneDriveMasterKeyV2 = async (): Promise<string | null> => {
+    const accessToken = await getGraphAccessToken();
+    const response = await fetch(`${v2KeyPath}:/content`, {
+        headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new Error(`Failed to download the OneDrive key file (${response.status}): ${detail}`);
+    }
+    return await response.text();
+};
+
+const writeMasterKeyV2 = async (file: string | null) => {
+    const accessToken = await getGraphAccessToken();
+    const response = file === null
+        ? await fetch(v2KeyPath, { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } })
+        : await fetch(`${v2KeyPath}:/content`, {
+            method: "PUT",
+            headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+            body: file,
+        });
+    if (!response.ok && !(file === null && response.status === 404)) {
+        const detail = await response.text().catch(() => "");
+        throw new Error(`Failed to write the OneDrive key file (${response.status}): ${detail}`);
+    }
 };
 
 const downloadMasterKey = async (fileId: string): Promise<string | null> => {
@@ -438,7 +502,7 @@ const uploadMasterKey = async (payload: string, fileId: string | null) => {
 
 export const syncNotesWithOneDrive = async (
     local: SyncData,
-    { masterKeyPayload, forceResolution, lastSyncStartedAt }: SyncNotesOptions
+    { masterKeyPayload, masterKeyV2, forceResolution, lastSyncStartedAt }: SyncNotesOptions
 ): Promise<SyncMergeResult> => {
     let folderId = await findFolder();
     if (!folderId) {
@@ -456,6 +520,7 @@ export const syncNotesWithOneDrive = async (
             const keyFileId = await findKeyFile(folderId);
             await uploadMasterKey(masterKeyPayload, keyFileId);
         }
+        if (masterKeyV2 !== undefined) await writeMasterKeyV2(masterKeyV2);
         await uploadNotes(folderId, local, fileId);
         return takeSide(local);
     }
@@ -483,13 +548,22 @@ export const syncNotesWithOneDrive = async (
         const keyFileId = await findKeyFile(folderId);
         await uploadMasterKey(masterKeyPayload, keyFileId);
     }
+    if (masterKeyV2 !== undefined) await writeMasterKeyV2(masterKeyV2);
     if (fileId && isCloudCopyCurrent(merged, remote)) {
         console.log("[OneDrive Sync] Cloud already up to date, skipping upload");
     } else {
         await uploadNotes(folderId, merged, fileId);
     }
 
-    return merged;
+    return { ...merged, remoteFormatVersion: remote.data.formatVersion };
+};
+
+const silentAccessToken = async (): Promise<string | null> => {
+    if (!usesAppSignInRedirect() && hasOneDriveWebSignIn()) return getOneDriveWebAccessToken();
+    await initOneDrive();
+    const account = msalInstance.getActiveAccount();
+    if (!account) return null;
+    return (await msalInstance.acquireTokenSilent({ ...loginRequest, account })).accessToken;
 };
 
 /**
@@ -498,12 +572,10 @@ export const syncNotesWithOneDrive = async (
  * be out of place, so an account that needs interaction is left alone (throws).
  */
 export const deleteRemoteData = async (): Promise<void> => {
-    await initOneDrive();
-    const account = msalInstance.getActiveAccount();
-    if (!account) return;
+    const accessToken = await silentAccessToken();
+    if (!accessToken) return;
 
-    const { accessToken } = await msalInstance.acquireTokenSilent({ ...loginRequest, account });
-    for (const name of [NOTES_FILE_NAME, ENCRYPTED_KEY_FILE_NAME]) {
+    for (const name of [NOTES_FILE_NAME, ENCRYPTED_KEY_FILE_NAME, V2_KEY_FILE_NAME]) {
         const response = await fetch(`${GRAPH_ENDPOINT}/me/drive/special/approot:/${name}`, {
             method: "DELETE",
             headers: { Authorization: `Bearer ${accessToken}` },
@@ -515,14 +587,23 @@ export const deleteRemoteData = async (): Promise<void> => {
     }
 };
 
-export const logoutFromOneDrive = async () => {
-    // "Disconnect" is local-only: we don't redirect to the Microsoft logout page.
-    // clearCache() with no account drops every MSAL entry (accounts, id/access/
-    // refresh tokens, metadata) from localStorage so nothing outlives the disconnect.
+/**
+ * Drops every MSAL entry (accounts, id/access/refresh tokens, metadata) from
+ * localStorage. Also run on web once the web flow signs in, so an older MSAL
+ * sign-in can't come back in its place.
+ */
+export const clearMsalSession = async () => {
+    await initOneDrive();
     msalInstance.setActiveAccount(null);
     try {
         await msalInstance.clearCache();
     } catch (e) {
-        console.warn("[OneDrive] Failed to clear MSAL cache on disconnect", e);
+        console.warn("[OneDrive] Failed to clear MSAL cache", e);
     }
+};
+
+export const logoutFromOneDrive = async () => {
+    // "Disconnect" is local-only: we don't redirect to the Microsoft logout page.
+    clearOneDriveWebSignIn();
+    await clearMsalSession();
 };

@@ -1,4 +1,6 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
+import { t } from "@/i18n";
+import { LanguageBoundary } from "@/i18n/react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -11,7 +13,7 @@ import NotFound from "./pages/NotFound";
 import LockScreen from "./components/LockScreen";
 import InstallAppDialog from "./components/InstallAppDialog";
 import { Button } from "@/components/ui/button";
-import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { checkDatabaseStatus, initializeDatabase, clearAllData, setSecureWindow, verifyEncryptionPin } from "./lib/note-storage";
 import { hasNativeStorage } from "@/lib/platform";
 import { App as CapacitorApp } from "@capacitor/app";
@@ -23,17 +25,19 @@ import {
   APP_LOCK_CHANGED_EVENT,
   getSessionPin,
   isAppLockEnabled,
-  isEncryptionEnabled,
+  isPinKeyEnabled,
   migrateLegacyPins,
+  PIN_KEY_ENABLED_KEY,
   setAppLockPin,
   setEncryptionEnabled,
+  setPinKeyEnabled,
   setSessionPin,
 } from "./lib/pin";
+import { isV2Migrated } from "./lib/cloud-key-v2";
 import { upgradeLegacyNativeKey } from "./lib/encryption-pin";
 import { syncImageEncryption } from "./lib/image-storage";
 import { shouldRelock } from "./lib/app-relock";
 import { clearExportCache } from "./lib/export-cache";
-import { t, getLanguage, subscribeLanguage } from "@/lib/i18n";
 
 const queryClient = new QueryClient();
 
@@ -54,10 +58,6 @@ const App = () => {
   const appStateRef = useRef(appState);
   useEffect(() => { appStateRef.current = appState; }, [appState]);
   const { session } = useSession();
-
-  // Changing the language redraws the notes from scratch (the key below), so no
-  // memoised card or list row keeps its old text. Settings, where it's changed, reopens.
-  const language = useSyncExternalStore(subscribeLanguage, getLanguage);
 
   // Web or the SQLCipher database (Android, iOS, desktop) decides the boot flow.
   const isNative = hasNativeStorage();
@@ -140,7 +140,7 @@ const App = () => {
   useEffect(() => {
     const handleUnverified = () => {
       setRelocked(false);
-      if (!isEncryptionEnabled() && !isAppLockEnabled()) {
+      if (!isPinKeyEnabled() && !isAppLockEnabled()) {
         void reopenWithoutPin();
         return;
       }
@@ -168,7 +168,8 @@ const App = () => {
       try {
         // Converts the cleartext PIN keys from <= 5.0.5 before anything reads PIN state.
         const { legacyEncryptionPin } = await migrateLegacyPins();
-        const encryptionOn = isEncryptionEnabled();
+        // Whether the PIN unlocks the key (encryption before the split, App Lock after it).
+        const encryptionOn = isPinKeyEnabled();
         const isLockEnabled = isAppLockEnabled();
 
         if (isNative) {
@@ -249,13 +250,16 @@ const App = () => {
     } catch (e) {
       console.error("Unlock failed", e);
     }
-    // An enable/disable interrupted at the wrong moment leaves the flag on over a
+    // Setting a PIN on the key, interrupted at the wrong moment, leaves the flag on over a
     // key wrapped under the empty PIN (see encryption-pin.ts). If the key opens
     // with no PIN, it wasn't protected anyway: repair the flag and let them in,
     // keeping App Lock on with the PIN they just typed.
     try {
       await initializeDatabase("");
-      setEncryptionEnabled(false);
+      // Before the split, this was an interrupted "turn encryption on": it never got
+      // a password, so encryption goes off, as it did then.
+      if (localStorage.getItem(PIN_KEY_ENABLED_KEY) === null && !isV2Migrated()) setEncryptionEnabled(false);
+      setPinKeyEnabled(false);
       if (isAppLockEnabled()) await setAppLockPin(pin);
       setAppState('ready');
       return true;
@@ -270,7 +274,7 @@ const App = () => {
   // Deliberately not handleUnlock: native initialize() resets the open database,
   // and closes it on a wrong PIN, which would pull it out from under the widgets.
   const handleRelockUnlock = async (pin?: string): Promise<boolean> => {
-    if (isEncryptionEnabled()) {
+    if (isPinKeyEnabled()) {
       if (!pin || !(await verifyEncryptionPin(pin))) return false;
       setSessionPin(pin);
     }
@@ -321,11 +325,13 @@ const App = () => {
 
   return (
     <QueryClientProvider client={queryClient}>
+      {/* Redraws the screens when the language changes. Inside App, so the lock state survives. */}
+      <LanguageBoundary>
       {(appState === 'locked') && (
         <LockScreen
           onUnlock={async (pin) => {
             if (relocked) return handleRelockUnlock(pin);
-            if (isEncryptionEnabled()) {
+            if (isPinKeyEnabled()) {
               return handleUnlock(pin);
             } else {
               // Encryption disabled (transparent/empty PIN database):
@@ -341,14 +347,14 @@ const App = () => {
               }
             }
           }}
-          isEncryptionEnabled={isEncryptionEnabled()}
+          isEncryptionEnabled={isPinKeyEnabled()}
           onReset={handleReset}
         />
       )}
 
       {/* Mount Index only when unlocked so widget deep links aren't consumed behind the lock screen. */}
       {appState === 'ready' && (
-        <TooltipProvider key={language}>
+        <TooltipProvider>
           <Sonner />
           {/* Opened from the install link, app.openkeep.net/install (lib/pwa.ts). */}
           <InstallAppDialog />
@@ -362,6 +368,7 @@ const App = () => {
       )}
       {/* Vercel analytics is web-only; on native its script 404s on every launch. */}
       {/* openkeep.net page views (Vercel). Not in the apps, nor when self-hosted. */}
+      </LanguageBoundary>
       {!isNative && isUsageReportingEnabled && <Analytics beforeSend={stripQueryForAnalytics} />}
     </QueryClientProvider>
   );

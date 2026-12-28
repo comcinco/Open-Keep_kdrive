@@ -1,13 +1,14 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 
 import { useState, useCallback, useEffect, useMemo } from "react";
+import { t } from "@/i18n";
 import { usesAppSignInRedirect } from "@/lib/platform";
-import { setupOneDriveOAuthRedirect } from "@/lib/one-drive-oauth";
+import { completeOneDriveWebRedirect, setupOneDriveOAuthRedirect } from "@/lib/one-drive-oauth";
+import { classifyOneDriveError, hasOneDriveWebSignIn, oneDriveUnreachable } from "@/lib/one-drive-web-auth";
 import type { SyncResult } from "@/lib/note-storage";
 import { runCloudSync, runOAuthSuccessSync, ForceResolution, clearKeepLocalPending } from "@/lib/cloud-sync-runner";
 import { useCloudSyncState, useLastSynced } from "@/lib/cloud-sync-state";
 import { showSuccess, showError } from "@/utils/toast";
-import { t } from "@/lib/i18n";
 
 // The OneDrive client (MSAL) is a large part of the bundle and most people never
 // connect OneDrive, so it's loaded only when OneDrive is actually used.
@@ -43,6 +44,12 @@ export const useOneDrive = () => {
         window.addEventListener("onedrive-oauth-success", handleOAuthSuccess);
 
         const checkExistingAccount = async () => {
+            if (!usesAppSignInRedirect()) {
+                // Web: the return from a OneDrive sign-in, if this page load is one.
+                await completeOneDriveWebRedirect();
+                // Signed in through the web flow: MSAL has nothing to add.
+                if (hasOneDriveWebSignIn()) return;
+            }
             // Native: nothing to restore unless OneDrive was connected. (Web always
             // loads it: MSAL has to process a sign-in redirect in the page URL.)
             if (usesAppSignInRedirect() && !localStorage.getItem("onedrive-user-email")) return;
@@ -78,22 +85,20 @@ export const useOneDrive = () => {
             provider: "onedrive",
             label: "OneDrive",
             lastSyncedKey: "onedrive-last-synced",
-            successMessage: t("Notes synced with OneDrive!"),
-            failureMessage: t("OneDrive sync failed. Please reconnect."),
+            successMessage: t("Notes synced with {{provider}}!", { provider: "OneDrive" }),
+            failureMessage: t("{{provider}} sync failed. Please reconnect.", { provider: "OneDrive" }),
             permissionMessage: t("OneDrive denied Open Keep access to its folder. Disconnect OneDrive in Settings, then reconnect and allow access."),
             prepare: async () => (await loadOneDrive()).initOneDrive(),
             checkMasterKey: async () => (await loadOneDrive()).checkOneDriveMasterKey(),
+            checkMasterKeyV2: async () => (await loadOneDrive()).checkOneDriveMasterKeyV2(),
             syncNotes: async (local, options) => (await loadOneDrive()).syncNotesWithOneDrive(local, options),
-            classifyError: (error) => {
-                // MSAL couldn't get a token silently and the interactive fallback failed too.
-                // (Matched by name: importing the class would pull MSAL into the main bundle.)
-                if ((error as Error)?.name === "InteractionRequiredAuthError") return "auth";
-                const message = (error as Error)?.message || "";
-                if (message.startsWith("No active account")) return "auth";
-                // one-drive.ts embeds the Graph status as "Graph API error 401: …" or "… (401): …".
-                if (/(Graph API error |\()401\b/.test(message)) return "auth";
-                if (/(Graph API error |\()403\b/.test(message) && message.includes("accessDenied")) return "permission";
-                return null;
+            classifyError: classifyOneDriveError,
+            describeError: (error) => {
+                switch (oneDriveUnreachable(error)) {
+                    case "sign-in": return t("Couldn't reach OneDrive's sign-in service. Check your connection and try again.");
+                    case "onedrive": return t("Couldn't reach OneDrive. Check your connection and try again.");
+                    default: return null;
+                }
             },
             onSynced: setLastSynced,
         }, { forceResolution, cloudPayload, providedPin, silent });

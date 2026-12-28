@@ -5,6 +5,7 @@
 // logic is owned by useMcpBridge (src/hooks/use-mcp-bridge.ts), mounted
 // once in Index.tsx and passed down as the `aiBridge` prop.
 import React, { useState, useEffect } from "react";
+import { dateLocale, type Message, msg, t } from "@/i18n";
 import {
   Dialog,
   DialogContent,
@@ -22,7 +23,6 @@ import { McpBridgeState } from "@/hooks/use-mcp-bridge";
 import { useBackToClose } from "@/hooks/use-back-to-close";
 import { isDesktopApp } from "@/lib/platform";
 import AiToolConnectSection from "@/components/AiToolConnectSection";
-import { t, msg } from "@/lib/i18n";
 
 interface AiAssistantDialogProps {
   isOpen: boolean;
@@ -30,7 +30,7 @@ interface AiAssistantDialogProps {
   aiBridge: McpBridgeState;
 }
 
-const STATUS_COPY: Record<McpBridgeState["connectionState"], { label: string; className: string }> = {
+const STATUS_COPY: Record<McpBridgeState["connectionState"], { label: Message; className: string }> = {
   connected: { label: msg("Connected"), className: "text-success" },
   connecting: { label: msg("Connecting…"), className: "text-muted-foreground" },
   disconnected: { label: msg("Not connected"), className: "text-muted-foreground" },
@@ -41,20 +41,25 @@ const STATUS_COPY: Record<McpBridgeState["connectionState"], { label: string; cl
 // Shown under the status while it is "rejected". A failed handshake is never
 // retried automatically (a squatter on the port would love that), so this
 // says what to fix and the Retry button re-dials once the user has fixed it.
-const REJECT_COPY: Record<NonNullable<McpBridgeState["rejectReason"]>, string> = {
-  untrusted:
-    msg("A program on this computer couldn't prove it has this pairing token, so Open Keep stopped talking to it and sent it nothing. Re-paste the token into your AI tool, restart the tool, then retry."),
-  incompatible:
-    msg("The Open Keep MCP server in your AI tool is a different version from this app. Update the Open Keep extension/server, then retry."),
+const REJECT_COPY: Record<NonNullable<McpBridgeState["rejectReason"]>, Message> = {
+  untrusted: msg(
+    "A program on this computer couldn't prove it has this pairing token, so Open Keep stopped talking to it and sent it nothing. Re-paste the token into your AI tool, restart the tool, then retry.",
+  ),
+  incompatible: msg(
+    "The Open Keep MCP server in your AI tool is a different version from this app. Update the Open Keep extension/server, then retry.",
+  ),
 };
 
+// "12s ago", "3m ago", "2h ago" in the app's language. Finer than @/i18n's
+// timeAgo, which says "this minute" for the first minute.
 function timeAgo(ts: number): string {
+  const format = new Intl.RelativeTimeFormat(dateLocale(), { style: "narrow" });
   const seconds = Math.max(1, Math.floor((Date.now() - ts) / 1000));
-  if (seconds < 60) return t("{count}s ago", { count: seconds });
+  if (seconds < 60) return format.format(-seconds, "second");
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return t("{count}m ago", { count: minutes });
+  if (minutes < 60) return format.format(-minutes, "minute");
   const hours = Math.floor(minutes / 60);
-  return t("{count}h ago", { count: hours });
+  return format.format(-hours, "hour");
 }
 
 const AiAssistantDialog: React.FC<AiAssistantDialogProps> = ({ isOpen, onClose, aiBridge }) => {
@@ -70,7 +75,7 @@ const AiAssistantDialog: React.FC<AiAssistantDialogProps> = ({ isOpen, onClose, 
   // server, so say how many rather than a bare "Connected".
   const statusLabel =
     connectionState === "connected" && connectedCount > 1
-      ? t("Connected · {connectedCount} AI tools", { connectedCount })
+      ? t("Connected · {{count}} AI tools", { count: connectedCount })
       : t(status.label);
   // A token always exists now (the hook mints one), so "is anything actually
   // switched on" is the thing worth offering to revoke.
@@ -91,9 +96,9 @@ const AiAssistantDialog: React.FC<AiAssistantDialogProps> = ({ isOpen, onClose, 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="w-[calc(100%-2rem)] sm:max-w-md max-h-[85vh] flex flex-col rounded-dialog">
-        <DialogHeader className="flex flex-row items-start gap-2 space-y-0 text-left">
-          <Button variant="ghost" size="icon" onClick={onClose} className="touch-target shrink-0 mt-0 h-8 w-8">
-            <ArrowLeft className="h-5 w-5 text-secondary" />
+        <DialogHeader className="flex flex-row items-start gap-2 space-y-0 text-start">
+          <Button variant="ghost" size="icon" onClick={onClose} className="-ms-2 shrink-0">
+            <ArrowLeft className="h-5 w-5 text-secondary rtl:-scale-x-100" />
             <span className="sr-only">{t("Back")}</span>
           </Button>
           <div className="flex flex-col gap-1">
@@ -109,23 +114,23 @@ const AiAssistantDialog: React.FC<AiAssistantDialogProps> = ({ isOpen, onClose, 
           </div>
         </DialogHeader>
 
-        <div className="flex flex-col gap-5 overflow-y-auto pr-1">
+        <div className="flex flex-col gap-5 overflow-y-auto pe-1">
           <div className="flex items-center gap-2 text-sm">
             <Circle className={`h-2.5 w-2.5 fill-current ${status.className}`} />
             <span className={status.className}>{statusLabel}</span>
             {connectionState === "rejected" && (
-              <Button variant="outline" size="sm" className="ml-auto h-7 text-text-primary dark:text-text-primary" onClick={retryConnection}>
+              <Button variant="outline" size="sm" className="ms-auto h-7 text-text-primary dark:text-text-primary" onClick={retryConnection}>
                 {t("Retry")}
               </Button>
             )}
             {connectionState === "standby" && (
-              <Button variant="outline" size="sm" className="ml-auto h-7 text-text-primary dark:text-text-primary" onClick={retryConnection}>
+              <Button variant="outline" size="sm" className="ms-auto h-7 text-text-primary dark:text-text-primary" onClick={retryConnection}>
                 {t("Use this window")}
               </Button>
             )}
           </div>
           {connectionState === "rejected" && rejectReason && (
-            <p className="-mt-3 text-xs text-muted-foreground">{REJECT_COPY[rejectReason]}</p>
+            <p className="-mt-3 text-xs text-muted-foreground">{t(REJECT_COPY[rejectReason])}</p>
           )}
           {connectionState === "standby" && (
             <p className="-mt-3 text-xs text-muted-foreground">
@@ -133,7 +138,7 @@ const AiAssistantDialog: React.FC<AiAssistantDialogProps> = ({ isOpen, onClose, 
             </p>
           )}
 
-          {desktop && <AiToolConnectSection />}
+          {desktop && <AiToolConnectSection token={token} />}
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="ai-pairing-token" className="text-text-primary dark:text-text-primary">{t("Your pairing token")}</Label>
@@ -209,7 +214,7 @@ const AiAssistantDialog: React.FC<AiAssistantDialogProps> = ({ isOpen, onClose, 
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label className="text-text-primary dark:text-text-primary">{t("AI Activity")} {activity.length > 0 && `(${activity.length})`}</Label>
+            <Label className="text-text-primary dark:text-text-primary">{activity.length > 0 ? t("AI Activity ({{count}})", { count: activity.length }) : t("AI Activity")}</Label>
             {activity.length === 0 ? (
               <p className="text-xs text-muted-foreground">{t("No AI activity yet this session.")}</p>
             ) : (
@@ -222,7 +227,7 @@ const AiAssistantDialog: React.FC<AiAssistantDialogProps> = ({ isOpen, onClose, 
                         <p className="text-xs text-muted-foreground">{timeAgo(entry.timestamp)}</p>
                       </div>
                       <Button variant="ghost" size="sm" className="shrink-0" onClick={() => undoActivity(entry.id)}>
-                        <Undo2 className="h-3.5 w-3.5 mr-1" />
+                        <Undo2 className="h-3.5 w-3.5 me-1 rtl:-scale-x-100" />
                         {t("Undo")}
                       </Button>
                     </div>

@@ -6,8 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
 import { readKDriveFolderUrl } from "@/lib/kdrive";
 import type { KDriveConnectInput } from "@/hooks/use-kdrive";
-import { t, msg } from "@/lib/i18n";
-import Trans from "@/components/Trans";
+import { t } from "@/i18n";
+import { Rich } from "@/i18n/react";
 
 interface KDriveConnectFormProps {
   onConnect: (input: KDriveConnectInput) => Promise<void>;
@@ -42,13 +42,14 @@ const KDriveConnectForm: React.FC<KDriveConnectFormProps> = ({ onConnect, onCanc
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
+          dir="ltr"
           placeholder="https://ksuite.infomaniak.com/…/drive/…/files/…"
           value={folderUrl}
           onChange={(e) => setFolderUrl(e.target.value)}
           autoFocus={!savedFolderUrl}
         />
         <p className="text-xs text-muted-foreground">
-          {t("Open the folder in kDrive in your browser and copy the address. A shared link won't work, as kDrive doesn't let apps save through one. Open Keep keeps its two files in this folder.")}
+          {t("Open the folder in kDrive in your browser and copy the address. A shared link won't work, as kDrive doesn't let apps save through one. Open Keep keeps its files in this folder.")}
         </p>
       </div>
       <div className="flex flex-col gap-1.5">
@@ -62,8 +63,8 @@ const KDriveConnectForm: React.FC<KDriveConnectFormProps> = ({ onConnect, onCanc
           autoFocus={!!savedFolderUrl}
         />
         <p className="text-xs text-muted-foreground">
-          <Trans
-            text={msg("Create one in your <link>Infomaniak account</link> with only the \"drive\" permission. It gives access to your whole kDrive, not just this folder, and it's stored on this device.")}
+          <Rich
+            text={t("Create one in your <link>Infomaniak account</link> with only the \"drive\" permission. It gives access to your whole kDrive, not just this folder, and it's stored on this device.")}
             tags={{
               link: (text) => (
                 <a
@@ -81,7 +82,7 @@ const KDriveConnectForm: React.FC<KDriveConnectFormProps> = ({ onConnect, onCanc
       </div>
       <div className="flex flex-col gap-2 mt-1">
         <Button type="submit" disabled={busy || !folderUrl.trim() || !token.trim()}>
-          {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
           {t("Connect")}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>

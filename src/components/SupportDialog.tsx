@@ -1,14 +1,16 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React, { useMemo, useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { t } from "@/i18n";
+import { Dialog, DialogContent, } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Check, Heart, Loader2, Quote } from "lucide-react";
+import { Check, Heart, Loader2, Quote } from "lucide-react";
 import { useBackToClose } from "@/hooks/use-back-to-close";
+import PageHeader from "@/components/PageHeader";
+import { SettingsRow } from "@/components/SettingsList";
 import { useSubscription, type SubscriptionState } from "@/hooks/use-subscriptions";
 import { SUPPORTER_PRODUCT_ID, priceTiers, type PlanOption, type PriceTier } from "@/lib/subscriptions";
 import { cn } from "@/lib/utils";
 import { showSuccess } from "@/utils/toast";
-import { t } from "@/lib/i18n";
 
 interface SupportDialogProps {
   /** Controlled open state; omit to let the built-in Settings button drive it. */
@@ -17,7 +19,8 @@ interface SupportDialogProps {
   showTrigger?: boolean;
 }
 
-const perPeriod = (plan: PlanOption) => plan.period === "year" ? t("{price}/year", { price: plan.price }) : t("{price}/month", { price: plan.price });
+const perPeriod = (plan: PlanOption) =>
+  plan.period === "year" ? t("{{price}}/year", { price: plan.price }) : t("{{price}}/month", { price: plan.price });
 
 /** The chips: every amount but the cheapest, which Custom's slider starts at. */
 const chipTiers = (tiers: PriceTier[]) => (tiers.length > 1 ? tiers.slice(1) : tiers);
@@ -33,12 +36,16 @@ const PlanButton: React.FC<{
   label: string;
   sub: SubscriptionState;
   onPick: (plan: PlanOption) => void;
-}> = ({ plan, label, sub, onPick }) => (
-  <Button onClick={() => onPick(plan)} disabled={sub.busy} className="flex-1 h-11 rounded-full bg-brand text-brand-foreground hover:bg-brand/90">
-    {sub.busy && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-    {label}
-  </Button>
-);
+}> = ({ plan, label, sub, onPick }) => {
+  // Play refuses a switch to the plan already held.
+  const current = plan.basePlanId === sub.currentPlan?.basePlanId;
+  return (
+    <Button onClick={() => onPick(plan)} disabled={sub.busy || current} className="flex-1 h-11 bg-brand text-brand-foreground hover:bg-brand/90">
+      {sub.busy && <Loader2 className="h-4 w-4 animate-spin me-2" />}
+      {current ? t("Your current amount") : label}
+    </Button>
+  );
+};
 
 /**
  * The Open Keep Supporter card: amount chips (yearly), or Custom with a
@@ -47,9 +54,23 @@ const PlanButton: React.FC<{
  */
 const SupporterCard: React.FC<{ sub: SubscriptionState; onPick: (plan: PlanOption) => void }> = ({ sub, onPick }) => {
   const tiers = useMemo(() => priceTiers(sub.plans), [sub.plans]);
-  const [chip, setChip] = useState<number | null>(null);
-  const [custom, setCustom] = useState(false);
-  const [step, setStep] = useState(0);
+  const [chip, setPickedChip] = useState<number | null>(null);
+  const [custom, setPickedCustom] = useState(false);
+  const [step, setPickedStep] = useState(0);
+  // A new amount starts afresh: the last attempt's error was about another one.
+  const { clearError } = sub;
+  const setChip = (next: number) => {
+    clearError();
+    setPickedChip(next);
+  };
+  const setCustom = (next: boolean) => {
+    clearError();
+    setPickedCustom(next);
+  };
+  const setStep = (next: number) => {
+    clearError();
+    setPickedStep(next);
+  };
 
   if (tiers.length === 0) return null;
   const chosen = custom ? tiers[Math.min(step, tiers.length - 1)] : tiers[chip ?? defaultChip(tiers)];
@@ -61,8 +82,8 @@ const SupporterCard: React.FC<{ sub: SubscriptionState; onPick: (plan: PlanOptio
       <div className="flex flex-col items-center gap-1 text-center">
         <h3 className="text-xl font-medium">{t("Open Keep Supporter")}</h3>
         <p className="text-3xl font-bold">
-          {custom ? chosen.yearly.price : t("From {price}", { price: tiers[0].yearly.price })}
-          <span className="text-base font-normal text-text-secondary"> {t("/year")}</span>
+          {custom ? chosen.yearly.price : t("From {{price}}", { price: tiers[0].yearly.price })}
+          <span className="text-base font-normal text-text-secondary">{" "}{t("/year")}</span>
         </p>
         <p className="text-sm text-text-secondary">{t("Choose your own subscription price.")}</p>
       </div>
@@ -71,7 +92,7 @@ const SupporterCard: React.FC<{ sub: SubscriptionState; onPick: (plan: PlanOptio
         {[
           t("Support independent, open source software"),
           t("Every feature stays free for everyone"),
-          ...(trialDays && !switching ? [t("{trialDays}-day free trial for new subscribers", { trialDays })] : []),
+          ...(trialDays && !switching ? [t("{{count}}-day free trial for new supporters", { count: trialDays })] : []),
         ].map((item) => (
           <li key={item} className="flex items-start gap-3 py-2">
             <Check className="h-4 w-4 mt-0.5 shrink-0 text-brand" /> {item}
@@ -111,7 +132,7 @@ const SupporterCard: React.FC<{ sub: SubscriptionState; onPick: (plan: PlanOptio
               }}
               className="min-w-[4.5rem] rounded-lg border border-outline-variant px-3 py-1.5 text-sm hover:bg-muted"
             >
-              {t("Custom")}
+              {t("Custom", { context: "amount" })}
             </button>
           )}
         </div>
@@ -126,7 +147,7 @@ const SupporterCard: React.FC<{ sub: SubscriptionState; onPick: (plan: PlanOptio
           value={Math.min(step, tiers.length - 1)}
           onChange={(e) => setStep(Number(e.target.value))}
           aria-label={t("Amount")}
-          aria-valuetext={t("{price} a year", { price: chosen.yearly.price })}
+          aria-valuetext={t("{{price}} a year", { price: chosen.yearly.price })}
           className="w-full accent-[hsl(var(--brand))] h-8"
         />
       )}
@@ -143,8 +164,8 @@ const SupporterCard: React.FC<{ sub: SubscriptionState; onPick: (plan: PlanOptio
           <PlanButton
             plan={chosen.yearly}
             label={switching
-              ? t("Switch to {price}", { price: perPeriod(chosen.yearly) })
-              : t("Subscribe for {price}", { price: perPeriod(chosen.yearly) })}
+              ? t("Switch to {{plan}}", { plan: perPeriod(chosen.yearly) })
+              : t("Subscribe for {{plan}}", { plan: perPeriod(chosen.yearly) })}
             sub={sub}
             onPick={onPick}
           />
@@ -153,7 +174,7 @@ const SupporterCard: React.FC<{ sub: SubscriptionState; onPick: (plan: PlanOptio
 
       <p className="text-xs text-text-secondary text-center">
         {trialDays && !switching
-          ? t("New subscribers get {trialDays} days free, then pay the price they chose.", { trialDays }) + " "
+          ? `${t("New supporters get {{count}} days free, then pay the price they chose.", { count: trialDays })} `
           : ""}
         {t("Renews automatically until you cancel in Google Play.")}
       </p>
@@ -193,27 +214,17 @@ const SupportDialog: React.FC<SupportDialogProps> = ({ open, onOpenChange, showT
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       {showTrigger && (
-        <DialogTrigger asChild>
-          <Button variant="outline" className="w-full justify-start">
-            <Heart className="h-4 w-4 mr-2" /> {t("Become a Supporter")}
-          </Button>
-        </DialogTrigger>
+        <SettingsRow icon={<Heart />} title={t("Become a Supporter")} onClick={() => setIsOpen(true)} />
       )}
       <DialogContent
         aria-describedby={undefined}
-        className="w-full h-full max-w-full sm:max-w-[480px] sm:h-auto sm:max-h-[85vh] !rounded-none sm:!rounded-dialog bg-background sm:bg-surface-container-high text-text-primary border-0 sm:border p-0 pb-[max(var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)),1.5rem)] flex flex-col overflow-hidden"
+        className="page-dialog w-full h-full max-w-full sm:max-w-[480px] sm:h-auto sm:max-h-[85vh] !rounded-none sm:!rounded-dialog bg-background sm:bg-surface-container-high text-text-primary border-0 sm:border p-0 pb-[max(var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)),1.5rem)] flex flex-col overflow-hidden"
       >
         <div className="flex flex-col h-full min-h-0">
-          <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-left px-6 pt-[max(var(--safe-area-inset-top,env(safe-area-inset-top,0px)),1.5rem)] pb-4 border-b">
-            <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="touch-target shrink-0 mt-0 h-8 w-8">
-              <ArrowLeft className="h-5 w-5 text-secondary" />
-              <span className="sr-only">{t("Back")}</span>
-            </Button>
-            <DialogTitle>{t("Support Open Keep")}</DialogTitle>
-          </DialogHeader>
+          <PageHeader title={t("Support Open Keep")} onBack={() => setIsOpen(false)} className="px-6 pt-[max(var(--safe-area-inset-top,env(safe-area-inset-top,0px)),0.75rem)] pb-2 sm:pt-4" />
 
           <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4">
-            <blockquote className="flex flex-col gap-2 rounded-r-xl border-l-4 border-brand bg-muted/40 px-4 py-3">
+            <blockquote className="flex flex-col gap-2 rounded-e-xl border-s-4 border-brand bg-muted/40 px-4 py-3">
               <Quote className="h-4 w-4 text-brand" aria-hidden />
               <p className="font-semibold">{t("Hi! My name is Jack. I am the independent developer behind Open Keep.")}</p>
               <p className="text-sm italic text-text-secondary">
@@ -223,7 +234,7 @@ const SupportDialog: React.FC<SupportDialogProps> = ({ open, onOpenChange, showT
 
             {sub.status === "loading" && (
               <div className="flex items-center justify-center py-8 text-text-secondary">
-                <Loader2 className="h-5 w-5 animate-spin mr-2" /> {t("Loading plans from Google Play…")}
+                <Loader2 className="h-5 w-5 animate-spin me-2" />{" "}{t("Loading plans from Google Play…")}
               </div>
             )}
 
@@ -239,8 +250,13 @@ const SupportDialog: React.FC<SupportDialogProps> = ({ open, onOpenChange, showT
             {sub.status === "ready" && sub.active && (
               <div className="flex flex-col gap-3 rounded-2xl border border-outline-variant p-4">
                 <div className="flex items-center gap-2 font-medium">
-                  <Heart className="h-4 w-4 fill-current text-red-500" /> {t("You're a Supporter. Thank you!")}
+                  <Heart className="h-4 w-4 fill-current text-red-500" />{" "}{t("You're a Supporter. Thank you!")}
                 </div>
+                {sub.currentPlan && (
+                  <p className="text-sm text-text-secondary">
+                    {t("Your amount: {{plan}}", { plan: perPeriod(sub.currentPlan) })}
+                  </p>
+                )}
                 {!sub.active.autoRenewing && (
                   <p className="text-sm text-text-secondary">
                     {t("It's cancelled and ends at the end of the period you've paid for.")}

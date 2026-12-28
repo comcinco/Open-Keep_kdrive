@@ -15,7 +15,8 @@
 // - EncryptedSharedPreferences "encrypted_master_key_v2" and "kdf_salt" -> keys.json
 //   next to the database. Both are only useful with the PIN.
 // - EncryptedSharedPreferences "db_master_key" (the unwrapped key, for opening
-//   without a PIN) -> Windows Credential Manager, protected by the user's login.
+//   without a PIN) -> the system keyring, protected by the user's login:
+//   Credential Manager on Windows, Secret Service on Linux.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -28,15 +29,22 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
+use crate::keyring_store;
+
 const ITERATIONS: u32 = 10_000;
 const KEY_LEN: usize = 32;
 const SALT_LEN: usize = 16;
 const IV_LEN: usize = 12;
 const EXPORT_SALT: &[u8; 16] = b"OpenKeepCloudExp";
-const KEYRING_SERVICE: &str = "com.jackbarkerapps.openkeep";
 const KEYRING_USER: &str = "db_master_key";
 
 pub type MasterKey = Zeroizing<Vec<u8>>;
+
+// keyring 3 falls back to an in-memory mock store on any OS whose feature isn't
+// enabled in Cargo.toml: it would build and run, then lose the auto-unlock key
+// at every exit. Stop the build instead.
+#[cfg(not(any(windows, target_os = "linux")))]
+compile_error!("Enable keyring's credential store feature for this OS in Cargo.toml");
 
 #[derive(Default, Serialize, Deserialize)]
 struct KeyFile {
@@ -177,13 +185,29 @@ impl KeyManager {
         Ok(master)
     }
 
-    pub fn export_cloud_master_key(&self, pin: &str) -> Result<String, String> {
-        let master = self.master_key_for_pin(pin)?;
-        encrypt_with(&Self::derive_export_kek(pin), &master)
+    /// The key that locks the cloud copy: the old PIN-derived export key, or the
+    /// encryption password's key (base64, 32 bytes) for the v2 key file. JS derives
+    /// that one with Argon2id (src/lib/cloud-key-v2.ts) and passes it in.
+    fn cloud_kek(pin: &str, kek: Option<&str>) -> Result<MasterKey, String> {
+        match kek {
+            None => Ok(Self::derive_export_kek(pin)),
+            Some(encoded) => {
+                let raw = Zeroizing::new(decode_b64(encoded).map_err(|_| "Invalid key-encryption key".to_string())?);
+                if raw.len() != KEY_LEN {
+                    return Err("Invalid key-encryption key".into());
+                }
+                Ok(raw)
+            }
+        }
     }
 
-    pub fn import_cloud_master_key(&self, payload: &str, pin: &str) -> Result<MasterKey, String> {
-        let master = decrypt_with(&Self::derive_export_kek(pin), payload)
+    pub fn export_cloud_master_key(&self, pin: &str, kek: Option<&str>) -> Result<String, String> {
+        let master = self.master_key_for_pin(pin)?;
+        encrypt_with(&Self::cloud_kek(pin, kek)?, &master)
+    }
+
+    pub fn import_cloud_master_key(&self, payload: &str, pin: &str, kek: Option<&str>) -> Result<MasterKey, String> {
+        let master = decrypt_with(&Self::cloud_kek(pin, kek)?, payload)
             .map_err(|_| "Cloud key does not open with this PIN".to_string())?;
         if master.len() != KEY_LEN {
             return Err("Cloud key has the wrong length".into());
@@ -193,12 +217,18 @@ impl KeyManager {
         Ok(master)
     }
 
-    pub fn can_decrypt_cloud_master_key(payload: &str, pin: &str) -> bool {
-        decrypt_with(&Self::derive_export_kek(pin), payload).is_ok()
+    pub fn can_decrypt_cloud_master_key(payload: &str, pin: &str, kek: Option<&str>) -> bool {
+        match Self::cloud_kek(pin, kek) {
+            Ok(k) => decrypt_with(&k, payload).is_ok(),
+            Err(_) => false,
+        }
     }
 
-    pub fn verify_cloud_master_key_match(&self, payload: &str, pin: &str) -> bool {
-        let Ok(cloud) = decrypt_with(&Self::derive_export_kek(pin), payload) else {
+    pub fn verify_cloud_master_key_match(&self, payload: &str, pin: &str, kek: Option<&str>) -> bool {
+        let Ok(k) = Self::cloud_kek(pin, kek) else {
+            return false;
+        };
+        let Ok(cloud) = decrypt_with(&k, payload) else {
             return false;
         };
         match self.master_key_for_pin(pin) {
@@ -207,28 +237,46 @@ impl KeyManager {
         }
     }
 
-    // ── Auto-unlock key (Credential Manager) ──────────────────────────────
+    // ── Auto-unlock key (system keyring) ──────────────────────────────
 
-    fn entry() -> Result<keyring::Entry, String> {
-        keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).map_err(|e| format!("Credential store unavailable: {e}"))
-    }
-
+    /// Windows: Credential Manager is always there, so failing to save is an error.
+    /// Linux: Secret Service may be missing (no GNOME Keyring or KWallet running),
+    /// the user may cancel its unlock prompt, or never see it. The database is open and
+    /// keys.json still holds the PIN-wrapped key, so carry on: the next start
+    /// finds no stored key, and the app reopens with the empty PIN or asks for
+    /// the user's (docs/plans/D2-linux-desktop.md, decision 2).
     pub fn store_master_key(&self, master: &[u8]) -> Result<(), String> {
-        Self::entry()?
-            .set_password(&STANDARD.encode(master))
-            .map_err(|e| format!("Could not save the key to Credential Manager: {e}"))
+        let encoded = Zeroizing::new(STANDARD.encode(master));
+        match keyring_store::set(KEYRING_USER, &encoded) {
+            Err(e) if cfg!(not(windows)) => {
+                log::warn!("Could not save the key to the system keyring: {e}; the PIN will be needed at the next start");
+                // Don't leave an older key behind (an imported cloud key replaces it).
+                // While the keyring is waiting, it saves this one if it's unlocked
+                // later, and a delete would undo that.
+                if e != keyring_store::Error::NotAnswering {
+                    self.clear();
+                }
+                Ok(())
+            }
+            other => other.map_err(|e| format!("Could not save the key to the system keyring: {e}")),
+        }
     }
 
     pub fn stored_master_key(&self) -> Option<MasterKey> {
-        let encoded = Zeroizing::new(Self::entry().ok()?.get_password().ok()?);
+        let encoded = match keyring_store::get(KEYRING_USER) {
+            Ok(encoded) => encoded,
+            Err(keyring_store::Error::NoEntry) => return None,
+            Err(e) => {
+                log::warn!("Could not read the key from the system keyring: {e}");
+                return None;
+            }
+        };
         decode_b64(&encoded).ok().map(Zeroizing::new)
     }
 
     /// Android's clear(): forget the auto-unlock key, keep the wrapped one.
     pub fn clear(&self) {
-        if let Ok(entry) = Self::entry() {
-            let _ = entry.delete_credential();
-        }
+        let _ = keyring_store::delete(KEYRING_USER);
     }
 
     /// Android's clearAll(): also the wrapped key and the salt, so a reset
@@ -246,6 +294,19 @@ impl KeyManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Shared with src/lib/cloud-key-v2.test.ts: master key 0..31 wrapped with key
+    // 100..131 and IV 200..211. Every platform must open the same blob.
+    const VECTOR_KEK: &str = "ZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1+f4CBgoM=";
+    const VECTOR_BLOB: &str = "yMnKy8zNzs/Q0dLTbEOYhltTY3WtsFytCfMsZZBZNrG9pniPnwHjCXBftNBGNwWoCP7CSG+wLlzqB9iM";
+
+    #[test]
+    fn opens_the_shared_v2_vector() {
+        assert!(KeyManager::can_decrypt_cloud_master_key(VECTOR_BLOB, "", Some(VECTOR_KEK)));
+        let kek = KeyManager::cloud_kek("", Some(VECTOR_KEK)).unwrap();
+        let master = decrypt_with(&kek, VECTOR_BLOB).unwrap();
+        assert_eq!(*master, (0u8..32).collect::<Vec<u8>>());
+    }
 
     #[test]
     fn export_kek_salt_matches_android() {
@@ -277,10 +338,17 @@ mod tests {
         assert_eq!(*km.master_key_for_pin("1234").unwrap(), *master);
         assert!(km.master_key_for_pin("9999").is_err());
 
-        let payload = km.export_cloud_master_key("1234").unwrap();
-        assert!(KeyManager::can_decrypt_cloud_master_key(&payload, "1234"));
-        assert!(!KeyManager::can_decrypt_cloud_master_key(&payload, "4321"));
-        assert!(km.verify_cloud_master_key_match(&payload, "1234"));
+        let payload = km.export_cloud_master_key("1234", None).unwrap();
+        assert!(KeyManager::can_decrypt_cloud_master_key(&payload, "1234", None));
+        assert!(!KeyManager::can_decrypt_cloud_master_key(&payload, "4321", None));
+        assert!(km.verify_cloud_master_key_match(&payload, "1234", None));
+
+        // The v2 key file: wrapped with a given key, not the PIN.
+        let v2 = km.export_cloud_master_key("1234", Some(VECTOR_KEK)).unwrap();
+        assert!(KeyManager::can_decrypt_cloud_master_key(&v2, "1234", Some(VECTOR_KEK)));
+        assert!(!KeyManager::can_decrypt_cloud_master_key(&v2, "1234", None));
+        assert!(km.verify_cloud_master_key_match(&v2, "1234", Some(VECTOR_KEK)));
+        assert!(!KeyManager::can_decrypt_cloud_master_key(&v2, "1234", Some("c2hvcnQ=")));
 
         km.change_pin("1234", "5678").unwrap();
         assert_eq!(*km.master_key_for_pin("5678").unwrap(), *master);

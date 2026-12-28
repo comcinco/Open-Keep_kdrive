@@ -16,19 +16,23 @@
 // URIs" on the web OAuth client in Google Cloud Console (web clients need exact
 // URIs, ports included).
 
+import { currentLanguage, listOf, readsRightToLeft, t } from "@/i18n";
 import { openInSystemBrowser } from "./platform";
-import { t } from "@/lib/i18n";
 
 export const DESKTOP_REDIRECT_PORTS = [44257, 44258, 44259];
 
 const SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000;
 
-// Plain ASCII: the plugin sends it with a byte-count Content-Length.
-const donePage = (): string => `<!doctype html><html><head><meta charset="utf-8"><title>Open Keep</title>
+/** Writes every character outside ASCII as an HTML character reference ("&#xe4;"), so the page stays plain ASCII. */
+const asciiHtml = (text: string): string =>
+    text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`).replace(/[^\x20-\x7e]/gu, (c) => `&#x${(c.codePointAt(0) ?? 0).toString(16)};`);
+
+// Plain ASCII: the plugin sends it with a byte-count Content-Length. Built when
+// sign-in starts, in the app's language.
+const donePage = (): string => `<!doctype html><html lang="${currentLanguage()}" dir="${readsRightToLeft() ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>Open Keep</title>
 <style>body{font-family:system-ui,sans-serif;background:#1f1a16;color:#f2ede8;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
 main{text-align:center;max-width:28rem;padding:2rem}h1{font-size:1.4rem;margin:0 0 .5rem}p{color:#c9bfb5;margin:0}</style></head>
-<body><main><h1>${t("Signed in to Google")}</h1><p>${t("You can close this tab and go back to Open Keep.")}</p></main></body></html>`
-    .replace(/[\u0080-\uffff]/g, (char) => `&#${char.codePointAt(0)};`);
+<body><main><h1>${asciiHtml(t("Signed in to Google"))}</h1><p>${asciiHtml(t("You can close this tab and go back to Open Keep."))}</p></main></body></html>`;
 
 const randomState = (): string => {
     const bytes = new Uint8Array(16);
@@ -52,7 +56,7 @@ export const signInWithGoogleOnDesktop = async (
         port = await start({ ports: DESKTOP_REDIRECT_PORTS, response: donePage() });
     } catch (error) {
         throw new Error(
-            t("Couldn't start Google sign-in: ports {ports} are all in use on this computer.", { ports: DESKTOP_REDIRECT_PORTS.join(", ") }),
+            t("Couldn't start Google sign-in: ports {{ports}} are all in use on this computer.", { ports: listOf(DESKTOP_REDIRECT_PORTS.map(String)) }),
             { cause: error },
         );
     }
@@ -92,7 +96,7 @@ export const signInWithGoogleOnDesktop = async (
         }
         const error = returned.searchParams.get("error");
         if (error) {
-            throw new Error(error === "access_denied" ? t("Google sign-in was cancelled.") : t("Google sign-in failed ({error}).", { error }));
+            throw new Error(error === "access_denied" ? t("Google sign-in was cancelled.") : t("Google sign-in failed ({{error}}).", { error }));
         }
         const code = returned.searchParams.get("code");
         if (!code) throw new Error(t("Google sign-in didn't return a code. Try again."));

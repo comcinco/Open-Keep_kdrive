@@ -2,9 +2,10 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useGoogleLogin, type CodeResponse } from "@react-oauth/google";
 import { SocialLogin } from "@capgo/capacitor-social-login";
+import { t } from "@/i18n";
 import { expectExternalActivity } from "@/lib/app-relock";
 import { Capacitor } from "@capacitor/core";
-import { initGoogleDrive, setAccessToken, getGoogleAccessToken, syncNotesWithDrive, checkGoogleDriveMasterKey, isGoogleDriveAuthError, isGoogleDriveScopeError, clearCachedDriveIds } from "@/lib/google-drive";
+import { initGoogleDrive, setAccessToken, getGoogleAccessToken, syncNotesWithDrive, checkGoogleDriveMasterKey, checkGoogleDriveMasterKeyV2, isGoogleDriveAuthError, isGoogleDriveScopeError, clearCachedDriveIds } from "@/lib/google-drive";
 import type { SyncResult } from "@/lib/note-storage";
 import { runCloudSync, ForceResolution, clearKeepLocalPending } from "@/lib/cloud-sync-runner";
 import {
@@ -18,7 +19,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { showSuccess, showError } from "@/utils/toast";
 import { isGoogleDriveSyncAvailable } from "@/lib/build-flavor";
 import { isDesktopApp } from "@/lib/platform";
-import { t } from "@/lib/i18n";
 
 export { isGoogleDriveAuthBusy, isGoogleDriveScopeBlocked } from "@/lib/google-drive-auth-state";
 
@@ -65,8 +65,16 @@ export class GoogleTokenServiceUnavailable extends Error {
     }
 }
 
-/** Signed in, but without access to Drive. The message is shown to the user as is. */
-class GoogleDrivePermissionError extends Error {}
+/**
+ * Google signed in but Drive access wasn't granted. Recognised by its class,
+ * not its (translated) message.
+ */
+class GoogleDrivePermissionError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "GoogleDrivePermissionError";
+    }
+}
 
 const requestGoogleTokens = async (
     payload: { code: string; redirectUri?: string } | { refreshToken: string }
@@ -93,10 +101,10 @@ const requestGoogleTokens = async (
                 // body wasn't JSON — keep the generic message
             }
         }
-        throw new GoogleTokenServiceUnavailable(`Google token service unavailable (${detail})`);
+        throw new GoogleTokenServiceUnavailable(t("Google token service unavailable ({{detail}})", { detail }));
     }
     if (!data) {
-        throw new GoogleTokenServiceUnavailable("Google token service returned no data");
+        throw new GoogleTokenServiceUnavailable(t("Google token service returned no data"));
     }
     return data;
 };
@@ -249,12 +257,12 @@ const nativeGoogleSignInAndExchange = async (logoutFirst: boolean, forcePrompt: 
     });
 
     if (res.result.responseType !== "offline") {
-        throw new Error("Expected offline (server auth code) Google login response");
+        throw new Error(t("Google sign-in returned an unexpected response. Try again."));
     }
 
     const tokenRes = await requestGoogleTokens({ code: res.result.serverAuthCode });
     if (isTokenEndpointFailure(tokenRes)) {
-        throw new Error(`Google token exchange failed (${tokenRes.error})`);
+        throw new Error(t("Google token exchange failed ({{error}})", { error: tokenRes.error }));
     }
 
     return persistTokenResponse(tokenRes);
@@ -374,7 +382,7 @@ export const useGoogleDrive = () => {
         try {
             const tokenRes = await requestGoogleTokens({ code, redirectUri });
             if (isTokenEndpointFailure(tokenRes)) {
-                throw new Error(`Google token exchange failed (${tokenRes.error})`);
+                throw new Error(t("Google token exchange failed ({{error}})", { error: tokenRes.error }));
             }
             const accessToken = persistTokenResponse(tokenRes);
 
@@ -389,7 +397,7 @@ export const useGoogleDrive = () => {
             setUserEmail(userInfo.email);
             localStorage.setItem("google-user-email", userInfo.email);
 
-            showSuccess(t("Connected to Google Drive as {email}", { email: userInfo.email }));
+            showSuccess(t("Connected to {{provider}} as {{account}}", { provider: "Google Drive", account: String(userInfo.email) }));
             const result = await doInternalSync();
             if (result && result.status === "conflict" && 'cloudPayload' in result) {
                 window.dispatchEvent(new CustomEvent("open-sync-conflict", { detail: { service: "google", payload: result.cloudPayload, reason: result.reason } }));
@@ -453,7 +461,7 @@ export const useGoogleDrive = () => {
                 const email = localStorage.getItem("google-user-email");
                 if (email) {
                     setUserEmail(email);
-                    showSuccess(t("Connected to Google Drive as {email}", { email }));
+                    showSuccess(t("Connected to {{provider}} as {{account}}", { provider: "Google Drive", account: email }));
                 } else {
                     showSuccess(t("Connected to Google Drive"));
                 }
@@ -470,7 +478,7 @@ export const useGoogleDrive = () => {
                     const email = localStorage.getItem("google-user-email");
                     if (email) {
                         setUserEmail(email);
-                        showSuccess(t("Connected to Google Drive as {email}", { email }));
+                        showSuccess(t("Connected to {{provider}} as {{account}}", { provider: "Google Drive", account: email }));
                     } else {
                         showSuccess(t("Connected to Google Drive"));
                     }
@@ -505,6 +513,7 @@ export const useGoogleDrive = () => {
                 }
             },
             checkMasterKey: () => runWithFreshDriveToken(() => checkGoogleDriveMasterKey(), !silent),
+            checkMasterKeyV2: () => runWithFreshDriveToken(() => checkGoogleDriveMasterKeyV2(), !silent),
             syncNotes: (local, options) =>
                 runWithFreshDriveToken(() => syncNotesWithDrive(local, options), !silent),
             classifyError: (error) => {
@@ -518,9 +527,9 @@ export const useGoogleDrive = () => {
                 if (!isSilent && !Capacitor.isNativePlatform()) {
                     if (isDesktopApp()) void desktopLogin();
                     else webLogin();
-                    return { status: "error", message: t("Re-authenticating...") };
+                    return { status: "error", message: "Re-authenticating..." };
                 }
-                if (!isSilent) showError(t("Google Drive session expired. Please reconnect."));
+                if (!isSilent) showError(t("{{provider}} session expired. Please reconnect.", { provider: "Google Drive" }));
                 return { status: "error", message: "Auth required" };
             },
             onSynced: setLastSynced,

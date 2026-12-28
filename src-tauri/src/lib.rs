@@ -1,7 +1,15 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 
 mod autostart;
+mod desktop;
+mod folder_sync;
 mod hello;
+mod keyring_store;
+mod lang;
+// Release builds on Linux keep openkeep:// pointing at this copy.
+#[cfg(target_os = "linux")]
+#[cfg_attr(debug_assertions, allow(dead_code))]
+mod linux_links;
 // Used by release builds only (dev builds always register themselves).
 #[cfg(windows)]
 #[cfg_attr(debug_assertions, allow(dead_code))]
@@ -27,22 +35,56 @@ fn show_main(app: &AppHandle) {
   }
 }
 
-/// The first time the window is closed to the tray, say so once: otherwise
-/// "I closed it but my reminders still pop up" looks like a bug.
-fn tray_hint_once(app: &AppHandle) {
+/// The first time the window is closed to the tray (or, with no tray, only
+/// minimised), say so once: otherwise "I closed it but my reminders still pop
+/// up" looks like a bug. Separate markers, so someone who first closed it with
+/// a tray still learns about Ctrl+Q the first time there's none.
+fn still_running_hint_once(app: &AppHandle, in_tray: bool) {
   let Ok(dir) = app.path().app_local_data_dir() else { return };
-  let marker = dir.join("tray-hint-shown");
+  let marker = dir.join(if in_tray { "tray-hint-shown" } else { "minimise-hint-shown" });
   if marker.exists() {
     return;
   }
   let _ = std::fs::create_dir_all(&dir);
   let _ = std::fs::write(&marker, b"");
+  let body = if in_tray { lang::Key::StillRunningBody } else { lang::Key::StillRunningMinimisedBody };
   let _ = app
     .notification()
     .builder()
-    .title("Open Keep is still running")
-    .body("It keeps running in the system tray so reminders still arrive. Right-click the tray icon to quit.")
+    .title(lang::text_for(app, lang::Key::StillRunningTitle))
+    .body(lang::text_for(app, body))
     .show();
+}
+
+/// Logs to the terminal and to open-keep.log in the app's log folder (on Linux
+/// ~/.local/share/com.jackbarkerapps.openkeep/logs, on Windows
+/// %LOCALAPPDATA%\com.jackbarkerapps.openkeep\logs), so someone whose app won't
+/// start has something to send. The plugin keeps one file of about 40 KB.
+///
+/// Release builds log this crate's own lines only: a library's could name a
+/// WebDAV server or a file. Never log note text, PINs, keys or tokens.
+fn start_log(app: &AppHandle) {
+  use tauri_plugin_log::{Builder, Target, TargetKind};
+  let builder = Builder::new()
+    .targets([Target::new(TargetKind::Stdout), Target::new(TargetKind::LogDir { file_name: Some("open-keep".into()) })]);
+  let builder = if cfg!(debug_assertions) {
+    builder.level(log::LevelFilter::Info)
+  } else {
+    builder.level(log::LevelFilter::Off).level_for("open_keep_lib", log::LevelFilter::Info)
+  };
+  // The app works without a log, so a folder it can't write to mustn't stop it.
+  if let Err(error) = app.plugin(builder.build()) {
+    eprintln!("Could not start the log: {error}");
+  }
+  let env = |name| std::env::var(name).unwrap_or_else(|_| "-".into());
+  log::info!(
+    "Open Keep {} started ({} {}, desktop {}, session {})",
+    app.package_info().version,
+    std::env::consts::OS,
+    std::env::consts::ARCH,
+    env("XDG_CURRENT_DESKTOP"),
+    env("XDG_SESSION_TYPE"),
+  );
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -67,7 +109,8 @@ pub fn run() {
     )
     // Also patches window.Notification, so the web reminder code shows Windows notifications.
     .plugin(tauri_plugin_notification::init())
-    // Save dialog + writing the chosen file, for exports (src/lib/save-file.ts).
+    // Save dialog + writing the chosen file, for exports (src/lib/save-file.ts). The
+    // folder dialog for folder sync too (src/folder_sync.rs).
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_fs::init())
     // Opens Dropbox/OneDrive/Google sign-in in the default browser.
@@ -80,17 +123,12 @@ pub fn run() {
     .plugin(tauri_plugin_updater::Builder::new().build())
     .plugin(tauri_plugin_process::init())
     .setup(|app| {
-      if cfg!(debug_assertions) {
-        app.handle().plugin(
-          tauri_plugin_log::Builder::default()
-            .level(log::LevelFilter::Info)
-            .build(),
-        )?;
-      }
+      start_log(app.handle());
 
       // The installer registers openkeep:// for the installed app; a dev build
-      // registers itself so sign-in can be tested without installing.
-      #[cfg(all(debug_assertions, windows))]
+      // registers itself so sign-in can be tested without installing (on Linux,
+      // a .desktop file in ~/.local/share/applications).
+      #[cfg(all(debug_assertions, any(windows, target_os = "linux")))]
       {
         use tauri_plugin_deep_link::DeepLinkExt;
         app.deep_link().register_all()?;
@@ -99,15 +137,22 @@ pub fn run() {
       // gone (removing the package deletes it) or points at a deleted copy.
       #[cfg(all(not(debug_assertions), windows))]
       link_repair::repair_protocol_registration(app.handle());
+      #[cfg(all(not(debug_assertions), target_os = "linux"))]
+      linux_links::ensure_registered(app.handle());
 
       // %LOCALAPPDATA%\com.jackbarkerapps.openkeep, beside WebView2's profile.
       // Local, not roaming: the auto-unlock key in Credential Manager stays on this PC.
       let dir = app.path().app_local_data_dir()?;
+      // The tray's language: the web app's last, until it loads and says (lang.rs).
+      let language = lang::Language::new(&dir);
       app.manage(storage::Storage::new(dir));
 
       // Tray: closing the window hides it here, so reminder timers keep running.
-      let open = MenuItem::with_id(app, "open", "Open Open Keep", true, None::<&str>)?;
-      let quit = MenuItem::with_id(app, "quit", "Quit Open Keep", true, None::<&str>)?;
+      let open = MenuItem::with_id(app, "open", language.text(lang::Key::OpenApp), true, None::<&str>)?;
+      let quit = MenuItem::with_id(app, "quit", language.text(lang::Key::QuitApp), true, None::<&str>)?;
+      language.keep_updated(open.clone(), lang::Key::OpenApp);
+      language.keep_updated(quit.clone(), lang::Key::QuitApp);
+      app.manage(language);
       let menu = Menu::with_items(app, &[&open, &quit])?;
       let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("Open Keep")
@@ -129,7 +174,14 @@ pub fn run() {
       tray.build(app)?;
 
       if autostart::should_start_hidden(app.handle()) {
-        log::info!("Started at sign-in: staying in the tray");
+        if desktop::tray_visible() {
+          log::info!("Started at sign-in: staying in the tray");
+        } else if let Some(window) = app.get_webview_window("main") {
+          // No tray to come back from (stock GNOME): minimised in the dock instead.
+          log::info!("Started at sign-in: minimised, no tray showing");
+          let _ = window.show();
+          let _ = window.minimize();
+        }
       } else {
         show_main(app.handle());
       }
@@ -142,13 +194,24 @@ pub fn run() {
           // The window-state plugin only writes to disk when the app exits, and a
           // tray app may never exit cleanly (Windows shutting down), so save now.
           let _ = window.app_handle().save_window_state(StateFlags::all());
-          let _ = window.hide();
-          tray_hint_once(window.app_handle());
+          // With no tray showing (stock GNOME), a hidden window could only come
+          // back by launching the app again, so minimise it instead: reminders
+          // still arrive, and Ctrl+Q or Settings quits.
+          let in_tray = desktop::tray_visible();
+          if in_tray {
+            let _ = window.hide();
+          } else {
+            let _ = window.minimize();
+          }
+          still_running_hint_once(window.app_handle(), in_tray);
         }
       }
     })
     .invoke_handler(tauri::generate_handler![
       store_package::desktop_is_store_package,
+      desktop::desktop_info,
+      desktop::desktop_quit,
+      lang::desktop_set_language,
       autostart::autostart_get,
       autostart::autostart_set,
       autostart::autostart_set_minimised,
@@ -168,6 +231,12 @@ pub fn run() {
       storage::ns_decrypt,
       storage::ns_lock,
       storage::ns_clear_all_data,
+      folder_sync::folder_pick,
+      folder_sync::folder_list,
+      folder_sync::folder_read,
+      folder_sync::folder_write,
+      folder_sync::folder_remove,
+      folder_sync::folder_forget,
       hello::bio_is_available,
       hello::bio_verify,
       hello::bio_set_credential,

@@ -1,9 +1,9 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React from "react";
 import { Ban, Check } from "lucide-react";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { DEFAULT_NOTE_COLOR, NOTE_COLORS } from "@/lib/note-colors";
-import { t } from "@/lib/i18n";
 
 interface NoteColorPickerProps {
     value?: string;
@@ -60,7 +60,7 @@ const NoteColorPicker: React.FC<NoteColorPickerProps> = ({ value, onChange, disa
                             <Ban className="absolute inset-0 m-auto h-4 w-4 text-muted-foreground" />
                         )}
                         {isSelected && (
-                            <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-secondary-foreground">
+                            <span className="absolute -end-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-secondary-foreground">
                                 <Check className="h-3 w-3 text-secondary" />
                             </span>
                         )}

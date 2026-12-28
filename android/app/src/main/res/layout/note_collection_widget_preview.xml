@@ -37,7 +37,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="3"
+            android:text="@string/widget_preview_note_count"
             android:textSize="11sp"
             android:textColor="@color/widget_text_count" />
     </LinearLayout>
@@ -71,7 +71,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="@string/widget_preview_timeline"
+            android:text="@string/widget_preview_meeting_text"
             android:textSize="12sp"
             android:textColor="@color/widget_text_secondary"
             android:maxLines="1"
@@ -195,7 +195,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="@string/widget_preview_book_names"
+            android:text="@string/widget_preview_books_text"
             android:textSize="12sp"
             android:textColor="@color/widget_text_secondary"
             android:maxLines="1"

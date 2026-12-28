@@ -1,9 +1,9 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { GripVertical } from "lucide-react";
+import { readsRightToLeft, t } from "@/i18n";
 import SidebarNav from "@/components/SidebarNav";
 import { cn } from "@/lib/utils";
-import { t } from "@/lib/i18n";
 
 /** M3 navigation rail width. Nav items are laid out so their icons sit centred in it. */
 export const RAIL_WIDTH = 72;
@@ -45,7 +45,7 @@ interface DesktopSidebarProps {
  * The nav's items never change layout -- only the panel's width animates and
  * `overflow-hidden` clips it -- so icons stay put while labels fade. When
  * collapsed, hovering the rail widens it as a floating panel over the notes,
- * like Google Keep on the web. When expanded, the right edge can be dragged
+ * like Google Keep on the web. When expanded, the outer (end) edge can be dragged
  * (or moved with the arrow keys) to resize.
  */
 const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ collapsed, uniqueTags, onEditLabels }) => {
@@ -71,7 +71,9 @@ const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ collapsed, uniqueTags, 
 
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return;
-    setWidth(clamp(drag.current.startWidth + e.clientX - drag.current.startX));
+    // The panel's outer edge is its right in English and its left in Arabic.
+    const moved = e.clientX - drag.current.startX;
+    setWidth(clamp(drag.current.startWidth + (readsRightToLeft() ? -moved : moved)));
   }, []);
 
   const endDrag = useCallback(() => {
@@ -80,7 +82,8 @@ const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ collapsed, uniqueTags, 
   }, []);
 
   const onKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
-    const step = e.shiftKey ? 48 : 16;
+    // The arrow pointing away from the panel widens it: right in English, left in Arabic.
+    const step = (e.shiftKey ? 48 : 16) * (readsRightToLeft() ? -1 : 1);
     if (e.key === "ArrowLeft") setWidth((w) => clamp(w - step));
     else if (e.key === "ArrowRight") setWidth((w) => clamp(w + step));
     else return;
@@ -88,7 +91,7 @@ const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ collapsed, uniqueTags, 
   }, []);
 
   // No width animation while dragging, so the panel tracks the pointer.
-  const motion = dragging ? "transition-none" : "transition-[width,box-shadow] duration-md3-medium2 ease-md3-standard";
+  const motion = dragging ? "transition-none" : "transition-[width,box-shadow] duration-spring ease-spring";
 
   return (
     // Layout slot: how much room the notes give up. The panel inside can grow
@@ -99,8 +102,8 @@ const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ collapsed, uniqueTags, 
     >
       <div
         className={cn(
-          "group/sidebar absolute inset-y-0 left-0 z-30 flex flex-col overflow-hidden pt-4",
-          "bg-sidebar dark:bg-sidebar text-sidebar-foreground border-r border-sidebar-border",
+          "group/sidebar absolute inset-y-0 start-0 z-30 flex flex-col overflow-hidden pt-4",
+          "bg-sidebar dark:bg-sidebar text-sidebar-foreground border-e border-sidebar-border",
           motion,
           collapsed ? "w-[72px] hover:w-[var(--sidebar-width)] hover:shadow-elevation-2" : "w-[var(--sidebar-width)]"
         )}
@@ -122,7 +125,7 @@ const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ collapsed, uniqueTags, 
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onKeyDown={onKeyDown}
-          className="absolute inset-y-0 -right-1.5 z-40 flex w-3 cursor-col-resize touch-none items-center justify-center focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+          className="absolute inset-y-0 -end-1.5 z-40 flex w-3 cursor-col-resize touch-none items-center justify-center focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
         >
           <div className="z-10 flex h-4 w-3 items-center justify-center rounded-sm border bg-border">
             <GripVertical className="h-2.5 w-2.5" />

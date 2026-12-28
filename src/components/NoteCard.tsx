@@ -1,10 +1,12 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React from "react";
+import { t } from "@/i18n";
 import { Note } from "@/types/note";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Pin, Archive, Trash2, Square, Check, RotateCcw, Bell, ChevronDown, ChevronRight, Users } from "lucide-react";
 import { formatReminderLabel } from "@/utils/reminder";
+import { useFlipNextChange } from "@/hooks/use-flip-layout";
 import { cn } from "@/lib/utils";
 import { isChecklist, parseChecklist, groupChecklistForDisplay, ChecklistDisplayRow } from "@/utils/markdown";
 import { getNoteTintVars, isNoteTinted } from "@/lib/note-colors";
@@ -19,7 +21,6 @@ import { isCompletedCollapsed, setCompletedCollapsed } from "@/lib/collapsed-com
 import { getImageSrc } from "@/lib/image-storage";
 import { sanitizeNoteHtml } from "@/lib/note-html-sanitizer";
 import { htmlToPlainText } from "@/utils/note-markdown-format";
-import { t, tn } from "@/lib/i18n";
 
 export interface NoteCardProps {
   note: Note;
@@ -145,6 +146,10 @@ const NoteCard: React.FC<NoteCardProps> = ({
   // The header and content only, not the whole card: skipping clips to its
   // box, and the selection tick sits across the card's corner.
   const bodyRef = useRef<HTMLDivElement>(null);
+
+  // A ticked item glides to its new place, as in the editor.
+  const checklistRef = useRef<HTMLDivElement>(null);
+  const captureChecklist = useFlipNextChange(checklistRef);
   useSkipOffscreen(bodyRef, !isOverlay, [note, showCompleted, bannerSrc]);
 
   // The card is a button (open, or move with the keyboard); name it by its
@@ -153,6 +158,36 @@ const NoteCard: React.FC<NoteCardProps> = ({
     ? note.title
     : ((parsedItems ? parsedItems.map((item) => item.content).join(", ") : htmlToPlainText(note.content))
         .replace(/\s+/g, " ").trim().slice(0, 80) || t("Empty note"));
+
+  // A note without a title starts at the top of its card, as in Google Keep.
+  // Only the pin (wide screens) needs the title's row: a pinned note keeps it,
+  // otherwise the pin lies over the corner while the mouse is on the card.
+  const hasTitle = note.title.trim() !== "";
+  const isPinRowShown = !hasTitle && !note.isDeleted && note.isPinned;
+  const isPinOverlaid = !hasTitle && !note.isDeleted && !note.isPinned;
+  const pinButton = !note.isDeleted && (
+    <div className={cn(
+      "hidden md:flex flex-shrink-0 transition-opacity duration-md3-short4",
+      note.isPinned ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+      // Not on touch screens: see-through but tappable, it would catch taps on the text.
+      isPinOverlaid && "absolute top-2 end-2 z-10 rounded-full [@media(hover:none)]:hidden",
+      isPinOverlaid && (isNoteTinted(note.color) ? "note-swatch" : "bg-card"),
+      isSelectionMode && "opacity-0 pointer-events-none"
+    )}>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={(e) => {
+          e.stopPropagation();
+          onPinToggle(note.id);
+        }}
+        className={cn(note.isPinned ? "text-highlight" : "text-muted-foreground")}
+        title={note.isPinned ? t("Unpin") : t("Pin")}
+      >
+        <Pin className={cn(note.isPinned && "fill-highlight")} />
+      </Button>
+    </div>
+  );
 
   // Mouse and touch go to both the long-press (select) and dnd-kit (drag);
   // Index decides which one the gesture was. Enter opens the note; Space is
@@ -182,7 +217,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
       style={getNoteTintVars(note.color) as React.CSSProperties | undefined}
       className={cn(
         isNoteTinted(note.color) && "note-tinted",
-        "note-card press-feedback rounded-card group block w-full max-w-full relative break-inside-avoid-column mb-4 hover:shadow-elevation-1 transition-shadow duration-md3-short4 bg-card dark:bg-card text-secondary-foreground cursor-pointer border border-outline-variant shadow-none select-none",
+        "note-card press-feedback rounded-card group block w-full max-w-full relative break-inside-avoid-column mb-2 md:mb-4 hover:shadow-elevation-1 transition-shadow duration-md3-short4 bg-card dark:bg-card text-secondary-foreground cursor-pointer border border-outline-variant shadow-none select-none",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         isSelected && "border-secondary-foreground ring-1 ring-secondary-foreground shadow-elevation-1 bg-card",
         note.isDeleted && "opacity-75",
@@ -206,7 +241,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
           spend the first tap on the hover, and opening a note took two. */}
       <div
         className={cn(
-          "absolute top-0 left-0 z-20 hidden [@media(hover:hover)]:group-hover:block animate-in fade-in duration-md3-short4",
+          "absolute top-0 start-0 z-20 hidden [@media(hover:hover)]:group-hover:block animate-in fade-in duration-md3-short4",
           (isSelected || isSelectionMode) && "block"
         )}
         onClick={handleSelectionClick}
@@ -216,7 +251,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
         onTouchEnd={(e) => e.stopPropagation()}
       >
         <div className={cn(
-          "w-6 h-6 rounded-full border-2 border-secondary dark:border-secondary bg-transparent flex items-center justify-center hover:bg-secondary-foreground -translate-x-1/2 -translate-y-1/2",
+          "w-6 h-6 rounded-full border-2 border-secondary dark:border-secondary bg-transparent flex items-center justify-center hover:bg-secondary-foreground -translate-x-1/4 rtl:translate-x-1/4 -translate-y-1/4",
           isSelected && "bg-secondary-foreground dark:bg-secondary-foreground border-secondary dark:border-secondary text-secondary-foreground"
         )}>
           {isSelected && <Check className="h-4 w-4 text-secondary dark:text-secondary" />}
@@ -225,7 +260,12 @@ const NoteCard: React.FC<NoteCardProps> = ({
       </div>
 
       <div ref={bodyRef}>
-      <CardHeader className="pb-2 flex flex-row items-start justify-between p-4 gap-2 min-w-0 w-full max-w-full">
+      {isPinOverlaid && pinButton}
+      {(hasTitle || bannerSrc || isPinRowShown) && (
+      <CardHeader className={cn(
+        "pb-2 flex flex-row items-start justify-between p-4 gap-2 min-w-0 w-full max-w-full",
+        !hasTitle && !bannerSrc && "hidden md:flex"
+      )}>
         <div className="flex flex-col w-full gap-2 min-w-0">
           {bannerSrc && (
             <div className="w-full h-40 overflow-hidden rounded-lg mb-2">
@@ -237,38 +277,22 @@ const NoteCard: React.FC<NoteCardProps> = ({
               />
             </div>
           )}
-          <div className="flex flex-row items-start justify-between gap-2 min-w-0 w-full max-w-full">
+          {(hasTitle || isPinRowShown) && (
+          <div className={cn("flex flex-row items-start justify-between gap-2 min-w-0 w-full max-w-full", !hasTitle && "hidden md:flex")}>
             <CardTitle className="auto-dir text-base sm:text-lg font-semibold break-words flex-1 leading-snug min-w-0 max-w-full overflow-hidden [overflow-wrap:anywhere]">{note.title}</CardTitle>
-            {!note.isDeleted && (
-              <div className={cn(
-                "hidden md:flex flex-shrink-0 transition-opacity duration-md3-short4",
-                note.isPinned ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-                isSelectionMode && "opacity-0 pointer-events-none"
-              )}>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onPinToggle(note.id);
-                  }}
-                  className={cn(note.isPinned ? "text-highlight" : "text-muted-foreground")}
-                  title={note.isPinned ? t("Unpin") : t("Pin")}
-                >
-                  <Pin className={cn("h-4 w-4", note.isPinned && "fill-highlight")} />
-                </Button>
-              </div>
-            )}
+            {!isPinOverlaid && pinButton}
           </div>
+          )}
         </div>
       </CardHeader>
-      <CardContent className="px-4 pb-4 pt-0">
+      )}
+      <CardContent className={cn("px-4 pb-4 pt-0", !hasTitle && !bannerSrc && (isPinRowShown ? "pt-4 md:pt-0" : "pt-4"))}>
         {isList && parsedItems ? (() => {
           const renderItem = (row: ChecklistDisplayRow) => {
             const item = row.item;
             if (row.kind === 'parent') {
               return (
-                <li key={`parent-${item.id}`} dir={getTextDirection(item.content)} className="flex items-start touch:min-h-8 touch:items-center gap-2 text-sm text-foreground w-full overflow-hidden opacity-50" aria-hidden="true">
+                <li key={`parent-${item.id}`} data-flip-id={`parent-${item.id}`} dir={getTextDirection(item.content)} className="flex items-start touch:min-h-8 touch:items-center gap-2 text-sm text-foreground w-full overflow-hidden opacity-50" aria-hidden="true">
                   <div className="h-6 w-6 shrink-0" />
                   <span className={cn(item.checked && "line-through", "flex-1 min-w-0 break-words overflow-hidden [overflow-wrap:anywhere] leading-tight mt-0.5")}>
                     {item.content}
@@ -279,7 +303,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
             const indentLevel = row.indented ? Math.max(1, Math.floor((item.indentation?.length ?? 0) / 2)) : 0;
             // A right-to-left item is mirrored: checkbox on the right, indented from the right.
             return (
-              <li key={item.id} dir={getTextDirection(item.content)} className="flex min-h-6 touch:min-h-8 items-start touch:items-center gap-2 text-sm text-foreground w-full overflow-hidden" style={{ paddingInlineStart: `${indentLevel * 1}rem` }}>
+              <li key={item.id} data-flip-id={item.id} dir={getTextDirection(item.content)} className="flex min-h-6 touch:min-h-8 items-start touch:items-center gap-2 text-sm text-foreground w-full overflow-hidden" style={{ paddingInlineStart: `${indentLevel * 1}rem` }}>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -292,9 +316,10 @@ const NoteCard: React.FC<NoteCardProps> = ({
                   // where it was.
                   // before:hidden drops the icon button's generic 48px halo,
                   // which would spill onto neighbouring rows.
-                  className="-ml-1 -mr-1 h-auto w-8 self-stretch shrink-0 items-start rounded-md p-0 pt-1.5 hover:bg-transparent before:hidden touch:-mx-1.5 touch:w-9 touch:items-center touch:pt-0"
+                  className="-ms-1 -me-1 h-auto w-8 self-stretch shrink-0 items-start rounded-md p-0 pt-1.5 hover:bg-transparent before:hidden touch:-mx-1.5 touch:w-9 touch:items-center touch:pt-0 [&_svg]:size-4"
                   onClick={(e) => {
                     e.stopPropagation();
+                    captureChecklist();
                     onToggleListItem?.(note.id, item.id);
                   }}
                   disabled={isSelectionMode}
@@ -313,10 +338,10 @@ const NoteCard: React.FC<NoteCardProps> = ({
           };
 
           return (
-            <div className="w-full overflow-hidden">
-              {/* Unchecked items */}
+            <div ref={checklistRef} className="w-full overflow-hidden">
+              {/* The lists themselves must not clip: a ticked item travels from one to the other. */}
               {visibleUnchecked.length > 0 && (
-                <ul className="w-full overflow-hidden">
+                <ul className="flex w-full flex-col">
                   {visibleUnchecked.map(renderItem)}
                 </ul>
               )}
@@ -325,6 +350,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
               {checkedItemCount > 0 && (
                 <>
                   <button
+                    data-flip-id="completed-header"
                     className="press-feedback flex items-center gap-2 w-full py-1.5 mt-1 text-xs text-muted-foreground hover:text-secondary-foreground transition-colors duration-md3-short3"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -335,12 +361,12 @@ const NoteCard: React.FC<NoteCardProps> = ({
                     {showCompleted ? (
                       <ChevronDown className="h-3.5 w-3.5 shrink-0" />
                     ) : (
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 rtl:-scale-x-100" />
                     )}
-                    <span>{tn(checkedItemCount, "{count} completed item", "{count} completed items")}</span>
+                    <span>{t("{{count}} completed items", { count: checkedItemCount })}</span>
                   </button>
                   {showCompleted && (
-                    <ul className="w-full overflow-hidden">
+                    <ul className="flex w-full flex-col">
                       {visibleChecked.map(renderItem)}
                     </ul>
                   )}
@@ -368,7 +394,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
           </div>
         )}
         {isShared && (
-          <div className="mt-2 mr-1 inline-flex items-center gap-1 text-xs rounded-full px-2 py-0.5 bg-muted text-muted-foreground">
+          <div className="mt-2 me-1 inline-flex items-center gap-1 text-xs rounded-full px-2 py-0.5 bg-muted text-muted-foreground">
             <Users className="h-3 w-3" />
             {t("Shared")}
           </div>

@@ -15,19 +15,14 @@ import { GoogleOAuthProvider } from "@react-oauth/google";
 import * as Sentry from "@sentry/capacitor";
 import * as SentryReact from "@sentry/react";
 import { Capacitor } from "@capacitor/core";
-import { isDesktopApp } from "./lib/platform";
+import { desktopOs, isDesktopApp } from "./lib/platform";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { startPwa } from "./lib/pwa";
 import { legalDocForPath } from "./lib/legal";
 import Legal from "./pages/Legal";
-
-// Session Replay — 10% of sessions, 100% of sessions with errors.
-// CapacitorOptions omits these, but Sentry.init forwards every option to the
-// sibling SentryReact.init, which is where replay reads them.
-const replayOptions: Pick<SentryReact.BrowserOptions, "replaysSessionSampleRate" | "replaysOnErrorSampleRate"> = {
-  replaysSessionSampleRate: 0.1,
-  replaysOnErrorSampleRate: 1.0,
-};
+import { setDeviceLanguages, setLanguage } from "./i18n";
+import { deviceLanguages } from "./i18n/device";
+import { getLanguageSetting, syncDesktopLanguage } from "./lib/language-setting";
 
 function isLocalDevSession(): boolean {
   if (import.meta.env.DEV) return true;
@@ -67,14 +62,15 @@ const startErrorReporting = () => {
       // so set it here, and tag its events so they aren't mistaken for the web app.
       ...(isDesktopApp()
         ? {
-            release: `com.jackbarkerapps.openkeep@${__APP_VERSION__}+windows`,
-            initialScope: { tags: { app: "windows-desktop" } },
+            release: `com.jackbarkerapps.openkeep@${__APP_VERSION__}+${desktopOs()}`,
+            initialScope: { tags: { app: `${desktopOs()}-desktop` } },
           }
         : {}),
       integrations: [
         // Use Sentry.browserTracingIntegration from @sentry/capacitor (not @sentry/react)
         Sentry.browserTracingIntegration(),
-        // Session Replay is added below, once its code has loaded.
+        // No Session Replay: its snapshot of the page laid the note grid out again
+        // for every card, which froze the app for seconds with hundreds of notes.
       ],
       // Tracing — 10% of transactions keeps startup fast and quota sane
       tracesSampleRate: 0.1,
@@ -84,7 +80,6 @@ const startErrorReporting = () => {
       // own origin, not all of "localhost": a WebDAV server on another local
       // port would refuse the headers in the same way.
       tracePropagationTargets: [window.location.origin],
-      ...replayOptions,
       // Send console logs to Sentry
       enableLogs: false,
     },
@@ -93,14 +88,19 @@ const startErrorReporting = () => {
   );
 
   earlyErrors.forEach((error) => Sentry.captureException(error));
-  void import("./lib/sentry-replay").then(({ replayIntegration }) => {
-    SentryReact.addIntegration(replayIntegration());
-  });
 };
 window.addEventListener(NOTES_SHOWN_EVENT, startErrorReporting, { once: true });
-// Desktop `.exe` version: offer updates once the notes are on screen (lib/desktop-updater.ts).
+// Desktop app: offer updates once the notes are on screen (lib/desktop-updater.ts).
 // Loaded only there, so the web and phone bundles don't carry the updater.
+// Ctrl+Q quits: closing the window only hides it in the tray, or minimises it
+// on a Linux desktop with no tray, where nothing else could quit.
 if (isDesktopApp()) {
+  window.addEventListener("keydown", (event) => {
+    if (event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === "q") {
+      event.preventDefault();
+      void import("./lib/desktop-info").then(({ quitDesktopApp }) => quitDesktopApp());
+    }
+  });
   window.addEventListener(NOTES_SHOWN_EVENT, () => {
     void import("./lib/desktop-updater").then(({ startDesktopUpdateChecks }) => startDesktopUpdateChecks());
   }, { once: true });
@@ -147,7 +147,9 @@ document.addEventListener("touchstart", () => {}, { passive: true });
 // Vercel and the service worker serve index.html for every path.
 const legalDocId = Capacitor.isNativePlatform() || isDesktopApp() ? null : legalDocForPath(window.location.pathname);
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+// The language comes before the first screen, so nothing is drawn in English
+// first. On the web the browser answers at once; a phone is asked (i18n/device.ts).
+const render = () => ReactDOM.createRoot(document.getElementById("root")!).render(
   legalDocId ? (
     <React.StrictMode>
       <Legal docId={legalDocId} />
@@ -166,3 +168,11 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     </React.StrictMode>
   )
 );
+
+void deviceLanguages()
+  .then(setDeviceLanguages, () => setDeviceLanguages(navigator.languages ?? []))
+  .then(() => setLanguage(getLanguageSetting()))
+  .finally(() => {
+    render();
+    syncDesktopLanguage();
+  });

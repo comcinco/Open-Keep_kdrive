@@ -1,14 +1,16 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
+import { currentLanguage, dateLocale, dayNames, t } from "@/i18n";
 import { Note } from "@/types/note";
 import { saveNote } from "@/lib/note-storage";
-import { isAppLockEnabled, isEncryptionEnabled } from "@/lib/pin";
+import { isAppLockEnabled, isEncryptionEnabled, isPinKeyEnabled } from "@/lib/pin";
 import { openNoteFromNotification } from "@/hooks/use-widget-deep-link";
-import { t, getLanguage, getLocale } from "@/lib/i18n";
 
 export interface ReminderOption {
-  label: string;   // e.g. "Later today"
+  /** Stable, untranslated: for React keys and element ids. */
+  id: "later-today" | "tomorrow-morning" | "next-weekday" | "custom";
+  label: string;   // e.g. "Later today", translated
   time: string;    // e.g. "18:00" or "Thu, 8 May"
   ts: number | null; // null = "Choose a date and time"
 }
@@ -35,6 +37,7 @@ export function getReminderOptions(now: Date): ReminderOption[] {
   // Only offer "Later today" if it is actually still today and still in the future
   if (sameDay && laterToday.getTime() > now.getTime()) {
     options.push({
+      id: "later-today",
       label: t("Later today"),
       time: formatTime(laterToday),
       ts: laterToday.getTime(),
@@ -46,6 +49,7 @@ export function getReminderOptions(now: Date): ReminderOption[] {
   tomorrowMorning.setDate(tomorrowMorning.getDate() + 1);
   tomorrowMorning.setHours(8, 0, 0, 0);
   options.push({
+    id: "tomorrow-morning",
     label: t("Tomorrow morning"),
     time: formatTime(tomorrowMorning),
     ts: tomorrowMorning.getTime(),
@@ -55,15 +59,16 @@ export function getReminderOptions(now: Date): ReminderOption[] {
   const nextWeekday = new Date(now);
   nextWeekday.setDate(nextWeekday.getDate() + 7);
   nextWeekday.setHours(8, 0, 0, 0);
-  const weekdayName = nextWeekday.toLocaleDateString(reminderLocale(), { weekday: "long" });
   options.push({
-    label: t("Next {weekdayName}", { weekdayName }),
+    id: "next-weekday",
+    label: t("Next {{weekday}}", { weekday: dayNames("long")[nextWeekday.getDay()] }),
     time: formatTime(nextWeekday),
     ts: nextWeekday.getTime(),
   });
 
   // --- Choose a date and time ---
   options.push({
+    id: "custom",
     label: t("Choose a date and time"),
     time: "",
     ts: null,
@@ -77,14 +82,17 @@ export function getReminderOptions(now: Date): ReminderOption[] {
  * Lock or encryption on, a note's title must not appear there (C3-30).
  */
 function reminderTitle(note: Note): string {
-  if (isAppLockEnabled() || isEncryptionEnabled()) return t("Open Keep reminder");
+  if (isAppLockEnabled() || isPinKeyEnabled() || isEncryptionEnabled()) return t("Open Keep reminder");
   return note.title || t("Reminder");
 }
 
-/** Reminders have always used the British format (24 hours, day first) in English. */
-const reminderLocale = (): string => (getLanguage() === "en" ? "en-GB" : getLocale());
+/**
+ * Reminder times and dates in the app's language. English keeps the British
+ * form it always had (18:30, "Mon 5 Jan"); the others use their own.
+ */
+const reminderLocale = (): string => (currentLanguage() === "en" ? "en-GB" : dateLocale());
 
-/** Format a Date as HH:MM */
+/** The time of day: 18:30 in English, as that language writes it in the others. */
 function formatTime(d: Date): string {
   return d.toLocaleTimeString(reminderLocale(), { hour: "2-digit", minute: "2-digit" });
 }
@@ -109,18 +117,16 @@ export function formatReminderLabel(ts: number): string {
     );
   })();
 
-  const timeStr = d.toLocaleTimeString(reminderLocale(), {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const time = formatTime(d);
 
-  if (isToday) return t("Today, {timeStr}", { timeStr });
-  if (isTomorrow) return t("Tomorrow, {timeStr}", { timeStr });
-  return d.toLocaleDateString(reminderLocale(), {
+  if (isToday) return t("Today, {{time}}", { time });
+  if (isTomorrow) return t("Tomorrow, {{time}}", { time });
+  const date = d.toLocaleDateString(reminderLocale(), {
     weekday: "short",
     day: "numeric",
     month: "short",
-  }) + `, ${timeStr}`;
+  });
+  return t("{{date}}, {{time}}", { date, time });
 }
 
 /** Schedule (or reschedule) a local notification for a note reminder.

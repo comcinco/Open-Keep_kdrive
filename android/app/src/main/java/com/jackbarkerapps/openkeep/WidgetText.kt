@@ -50,7 +50,10 @@ internal object WidgetText {
         return plainLine(withBoxes)
     }
 
-    /** Title shown on widgets: the note title, else its first line of text. */
+    /**
+     * Title shown on widgets: the note title, else its first line of text, else
+     * [untitled] (R.string.widget_untitled, in the app's language).
+     */
     fun displayTitle(note: NoteEntity, untitled: String, maxLength: Int = 60): String {
         if (note.title.isNotBlank()) return note.title
         val firstLine = if (isChecklist(note)) {

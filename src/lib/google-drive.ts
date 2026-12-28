@@ -4,6 +4,7 @@ import { encryptData, decryptData } from "@/lib/note-storage";
 import { isCloudCopyCurrent, parseSyncData, serializeSyncData, type CloudNotes } from "@/lib/sync-data";
 import { emptySyncData, mergeSyncData, takeSide, type SyncData, type SyncMergeResult, type SyncNotesOptions } from "@/lib/sync-merge";
 import { normalizeCloudMasterKeyPayload } from "@/lib/cloud-master-key";
+import { V2_KEY_FILE_NAME } from "@/lib/cloud-key-v2";
 
 const FOLDER_NAME = "Open Keep Notes";
 const NOTES_FILE_NAME = "notes.json";
@@ -291,6 +292,31 @@ export const checkGoogleDriveMasterKey = async (): Promise<{ exists: boolean, fi
     });
 };
 
+/** The encryption password's key file as stored, or null when there is none. */
+export const checkGoogleDriveMasterKeyV2 = async (): Promise<string | null> => {
+    if (!isInitialized) await initGoogleDrive();
+
+    return withStaleCacheRetry(async () => {
+        const folderId = await resolveFolderId();
+        const fileId = await findChildFile(folderId, V2_KEY_FILE_NAME);
+        if (!fileId) return null;
+        const { body } = await driveRequest("GET", `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+            headers: getHeaders(),
+        });
+        return body;
+    });
+};
+
+const writeMasterKeyV2 = async (folderId: string, file: string | null, fileId: string | null): Promise<void> => {
+    if (file !== null) {
+        await uploadFileContent(V2_KEY_FILE_NAME, "text/plain", folderId, file, fileId);
+        return;
+    }
+    if (!fileId) return;
+    await driveRequest("DELETE", `https://www.googleapis.com/drive/v3/files/${fileId}`, { headers: getHeaders() });
+    setCachedId(childFileCacheKey(folderId, V2_KEY_FILE_NAME), null);
+};
+
 const downloadMasterKey = async (fileId: string): Promise<string | null> => {
     try {
         const token = getGoogleAccessToken();
@@ -459,7 +485,7 @@ const uploadMasterKey = async (folderId: string, payload: string, fileId: string
 
 export const syncNotesWithDrive = async (
     local: SyncData,
-    { masterKeyPayload, forceResolution, lastSyncStartedAt }: SyncNotesOptions
+    { masterKeyPayload, masterKeyV2, forceResolution, lastSyncStartedAt }: SyncNotesOptions
 ): Promise<SyncMergeResult> => {
     if (!isInitialized) await initGoogleDrive();
 
@@ -467,9 +493,10 @@ export const syncNotesWithDrive = async (
         const folderId = await resolveFolderId();
 
         // The two file lookups are independent — run them concurrently.
-        const [keyFileId, fileId] = await Promise.all([
+        const [keyFileId, fileId, v2FileId] = await Promise.all([
             masterKeyPayload ? findChildFile(folderId, ENCRYPTED_KEY_FILE_NAME) : Promise.resolve(null),
             findChildFile(folderId, NOTES_FILE_NAME),
+            masterKeyV2 !== undefined ? findChildFile(folderId, V2_KEY_FILE_NAME) : Promise.resolve(null),
         ]);
 
         // Checked before anything is written, as Dropbox and OneDrive do: otherwise the
@@ -478,12 +505,12 @@ export const syncNotesWithDrive = async (
             throw new Error("Refusing to overwrite cloud with an empty local set");
         }
 
-        if (masterKeyPayload) {
-            await uploadMasterKey(folderId, masterKeyPayload, keyFileId);
-        }
-
         // If Keep Local, ignore remote notes entirely
         if (forceResolution === "local") {
+            if (masterKeyPayload) {
+                await uploadMasterKey(folderId, masterKeyPayload, keyFileId);
+            }
+            if (masterKeyV2 !== undefined) await writeMasterKeyV2(folderId, masterKeyV2, v2FileId);
             await uploadNotes(folderId, local, fileId);
             return takeSide(local);
         }
@@ -510,6 +537,15 @@ export const syncNotesWithDrive = async (
 
         const merged = mergeSyncData({ local, remote: remote.data, lastSyncStartedAt, now: Date.now(), logTag: "[Google Drive Sync]" });
 
+        // Only once the cloud notes have been read with this device's key, as Dropbox,
+        // OneDrive and WebDAV do. Uploaded first, a device holding a different key left
+        // the cloud with a key that no longer opens the notes when the download then
+        // failed, and another device choosing "Use cloud" would import it.
+        if (masterKeyPayload) {
+            await uploadMasterKey(folderId, masterKeyPayload, keyFileId);
+        }
+        if (masterKeyV2 !== undefined) await writeMasterKeyV2(folderId, masterKeyV2, v2FileId);
+
         // Upload merged data, unless the cloud already holds exactly this
         if (fileId && isCloudCopyCurrent(merged, remote)) {
             console.log("[Google Drive Sync] Cloud already up to date, skipping upload");
@@ -517,7 +553,7 @@ export const syncNotesWithDrive = async (
             await uploadNotes(folderId, merged, fileId);
         }
 
-        return merged;
+        return { ...merged, remoteFormatVersion: remote.data.formatVersion };
     });
 };
 
@@ -543,7 +579,7 @@ export const deleteRemoteData = async (): Promise<void> => {
         // themselves, so it can't tell whether the folder is really empty — and deleting the
         // folder would take those files with it.
         const q = encodeURIComponent(
-            `'${folderId}' in parents and trashed=false and (name='${NOTES_FILE_NAME}' or name='${ENCRYPTED_KEY_FILE_NAME}')`
+            `'${folderId}' in parents and trashed=false and (name='${NOTES_FILE_NAME}' or name='${ENCRYPTED_KEY_FILE_NAME}' or name='${V2_KEY_FILE_NAME}')`
         );
         const { body } = await driveRequest("GET", `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&pageSize=100`, {
             headers: getHeaders(),

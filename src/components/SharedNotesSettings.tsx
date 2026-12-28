@@ -5,11 +5,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SettingsRow } from "@/components/SettingsList";
 import ShareServerForm from "@/components/ShareServerForm";
 import { useBackToClose } from "@/hooks/use-back-to-close";
 import { parseInvite, type ShareInvite } from "@/lib/shared-notes/invite";
 import { showError } from "@/utils/toast";
-import { t } from "@/lib/i18n";
+import { t } from "@/i18n";
 
 /** Settings → Shared notes: open a pasted invitation, and choose the server for sharing. */
 const SharedNotesSettings: React.FC<{ onInvite: (invite: ShareInvite) => void }> = ({ onInvite }) => {
@@ -33,18 +34,15 @@ const SharedNotesSettings: React.FC<{ onInvite: (invite: ShareInvite) => void }>
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" className="w-full justify-start text-left">
-          <Users className="h-4 w-4 mr-2" />
-          {t("Shared notes")}
-        </Button>
+        <SettingsRow interactive icon={<Users />} title={t("Shared notes")} />
       </DialogTrigger>
       <DialogContent
         aria-describedby={undefined}
         className="w-[calc(100%-2rem)] max-h-[85vh] overflow-y-auto rounded-dialog bg-surface-container-high text-text-primary sm:max-w-[425px]"
       >
-        <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-left">
+        <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-start">
           <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="touch-target shrink-0 mt-0 h-8 w-8">
-            <ArrowLeft className="h-5 w-5 text-secondary" />
+            <ArrowLeft className="h-5 w-5 text-secondary rtl:-scale-x-100" />
             <span className="sr-only">{t("Back")}</span>
           </Button>
           <DialogTitle>{t("Shared notes")}</DialogTitle>
@@ -57,6 +55,7 @@ const SharedNotesSettings: React.FC<{ onInvite: (invite: ShareInvite) => void }>
               autoComplete="off"
               autoCapitalize="off"
               spellCheck={false}
+              dir="ltr"
               placeholder={t("Paste the link you were sent")}
               value={pasted}
               onChange={(event) => setPasted(event.target.value)}

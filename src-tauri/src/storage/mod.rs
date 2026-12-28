@@ -135,6 +135,7 @@ pub async fn ns_initialize(state: State<'_, Storage>, key: String) -> CmdResult 
     };
     if let Err(e) = state.open_verified(&master) {
         state.close();
+        log::error!("Could not open the notes database: {e}");
         return Err(e);
     }
     state.keys.upgrade_to_v2(&master, &key)?;
@@ -143,6 +144,7 @@ pub async fn ns_initialize(state: State<'_, Storage>, key: String) -> CmdResult 
         .store_master_key(&master)
         .map_err(|e| format!("Database verified but failed to save encryption key state: {e}"))?;
     state.set_master(Some(master));
+    log::info!("Notes database open (new: {})", !db_exists);
     Ok(Value::Null)
 }
 
@@ -163,6 +165,7 @@ pub async fn ns_check_status(state: State<'_, Storage>) -> CmdResult {
             }
         }
     }
+    log::info!("Notes database found: {is_configured}, opened with the stored key: {}", !is_locked);
     Ok(json!({ "isConfigured": is_configured, "isLocked": is_locked }))
 }
 
@@ -185,16 +188,16 @@ pub async fn ns_change_encryption_key(state: State<'_, Storage>, old_pin: String
 }
 
 #[tauri::command]
-pub async fn ns_export_master_key(state: State<'_, Storage>, pin: String) -> CmdResult {
+pub async fn ns_export_master_key(state: State<'_, Storage>, pin: String, kek: Option<String>) -> CmdResult {
     let _op = state.exclusive()?;
-    let payload = state.keys.export_cloud_master_key(&pin)?;
+    let payload = state.keys.export_cloud_master_key(&pin, kek.as_deref())?;
     Ok(json!({ "payload": payload }))
 }
 
 #[tauri::command]
-pub async fn ns_import_master_key(state: State<'_, Storage>, payload: String, pin: String) -> CmdResult {
+pub async fn ns_import_master_key(state: State<'_, Storage>, payload: String, pin: String, kek: Option<String>) -> CmdResult {
     let _op = state.exclusive()?;
-    let master = state.keys.import_cloud_master_key(&payload, &pin)?;
+    let master = state.keys.import_cloud_master_key(&payload, &pin, kek.as_deref())?;
     // As on Android, reopen with the imported key without proving it here: the
     // caller has wiped or is about to replace the local data.
     state.close();
@@ -207,14 +210,14 @@ pub async fn ns_import_master_key(state: State<'_, Storage>, payload: String, pi
 }
 
 #[tauri::command]
-pub async fn ns_verify_cloud_master_key_match(state: State<'_, Storage>, payload: String, pin: String) -> CmdResult {
+pub async fn ns_verify_cloud_master_key_match(state: State<'_, Storage>, payload: String, pin: String, kek: Option<String>) -> CmdResult {
     let _op = state.exclusive()?;
-    Ok(json!({ "isMatch": state.keys.verify_cloud_master_key_match(&payload, &pin) }))
+    Ok(json!({ "isMatch": state.keys.verify_cloud_master_key_match(&payload, &pin, kek.as_deref()) }))
 }
 
 #[tauri::command]
-pub async fn ns_can_decrypt_cloud_master_key(payload: String, pin: String) -> CmdResult {
-    Ok(json!({ "canDecrypt": KeyManager::can_decrypt_cloud_master_key(&payload, &pin) }))
+pub async fn ns_can_decrypt_cloud_master_key(payload: String, pin: String, kek: Option<String>) -> CmdResult {
+    Ok(json!({ "canDecrypt": KeyManager::can_decrypt_cloud_master_key(&payload, &pin, kek.as_deref()) }))
 }
 
 #[tauri::command]

@@ -67,9 +67,9 @@ class NoteCollectionWidgetConfigureActivity : AppCompatActivity() {
     private var allNotesOptionId: Int = android.view.View.NO_ID
     private val scope = CoroutineScope(Dispatchers.Main)
 
-    // This screen's text in the app's language, not the phone's.
+    /** In the app's language, which may not be the phone's. */
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(WidgetOptions.load(newBase).localized(newBase))
+        super.attachBaseContext(AppLanguage.localized(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -126,7 +126,7 @@ class NoteCollectionWidgetConfigureActivity : AppCompatActivity() {
 
         // Subtitle
         val subtitle = TextView(this)
-        subtitle.text = getString(R.string.widget_config_select_filter)
+        subtitle.text = getString(R.string.widget_config_choose_filter)
         subtitle.textSize = 14f
         subtitle.setTextColor(color(R.color.widget_text_secondary))
         subtitle.setPadding(0, 0, 0, dp(16))
@@ -162,9 +162,9 @@ class NoteCollectionWidgetConfigureActivity : AppCompatActivity() {
         radioGroup.setPadding(dp(8), dp(4), dp(12), dp(4))
 
         // Add "All Notes" option
-        allNotesOptionId = addRadioOption(FilterPrefs.FILTER_ALL, getString(R.string.widget_all_notes), getString(R.string.widget_config_all_description))
+        allNotesOptionId = addRadioOption(FilterPrefs.FILTER_ALL, getString(R.string.widget_all_notes), getString(R.string.widget_config_all_notes_description))
         // Add "Pinned Notes" option
-        addRadioOption(FilterPrefs.FILTER_PINNED, getString(R.string.widget_pinned_notes), getString(R.string.widget_config_pinned_description))
+        addRadioOption(FilterPrefs.FILTER_PINNED, getString(R.string.widget_pinned_notes), getString(R.string.widget_config_pinned_notes_description))
 
         contentLayout.addView(radioGroup)
 
@@ -189,7 +189,8 @@ class NoteCollectionWidgetConfigureActivity : AppCompatActivity() {
             if (selectedId != -1) {
                 val radioBtn = findViewById<RadioButton>(selectedId)
                 val tag = radioBtn.tag as? String ?: return@setOnClickListener
-                val value = radioBtn.text.toString()
+                // A label's name; All and Pinned need none (their text is in the app's language).
+                val value = if (tag == FilterPrefs.FILTER_LABEL) radioBtn.text.toString() else ""
                 saveFilterAndFinish(tag, value)
             }
         }
@@ -231,7 +232,7 @@ class NoteCollectionWidgetConfigureActivity : AppCompatActivity() {
                 errorText.text = if (e is IllegalStateException) {
                     getString(R.string.widget_config_unlock_for_labels)
                 } else {
-                    getString(R.string.widget_config_labels_failed, e.message)
+                    getString(R.string.widget_config_labels_failed, e.message ?: "")
                 }
                 errorText.visibility = android.view.View.VISIBLE
                 // Still allow selection of All/Pinned

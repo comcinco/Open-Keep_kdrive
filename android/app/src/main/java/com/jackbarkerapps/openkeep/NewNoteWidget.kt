@@ -38,18 +38,25 @@ class NewNoteGlanceWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             val options = WidgetOptions.observe(context)
-            WidgetContent(options.localized(context), WidgetPalette(context, options.theme, options.colors))
+            val text = AppLanguage.localized(context, options.language)
+            AppLanguage.InDirection(context, text) {
+                WidgetContent(context, text, WidgetPalette(context, options.theme, options.colors))
+            }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
         provideContent {
-            WidgetContent(WidgetOptions.load(context).localized(context), WidgetPalette(context, WidgetOptions.THEME_SYSTEM))
+            val text = AppLanguage.localized(context)
+            AppLanguage.InDirection(context, text) {
+                WidgetContent(context, text, WidgetPalette(context, WidgetOptions.THEME_SYSTEM))
+            }
         }
     }
 
+    /** [text] is an [AppLanguage.localized] context, for the labels. */
     @Composable
-    private fun WidgetContent(context: Context, palette: WidgetPalette) {
+    private fun WidgetContent(context: Context, text: Context, palette: WidgetPalette) {
         val textIntent = Intent(Intent.ACTION_VIEW).apply {
             data = Uri.parse("openkeep://new-text")
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -71,7 +78,7 @@ class NewNoteGlanceWidget : GlanceAppWidget() {
                 .padding(0.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left Button
+            // Start button
             Column(
                 modifier = GlanceModifier
                     .defaultWeight()
@@ -84,11 +91,11 @@ class NewNoteGlanceWidget : GlanceAppWidget() {
                 palette.Icon(
                     drawable = R.drawable.ic_widget_plus,
                     colorId = R.color.widget_icon,
-                    contentDescription = context.getString(R.string.widget_new_text_note_label),
+                    contentDescription = text.getString(R.string.widget_new_text_note),
                     modifier = GlanceModifier.size(32.dp)
                 )
                 Text(
-                    text = context.getString(R.string.widget_new_note),
+                    text = text.getString(R.string.widget_new_note),
                     style = TextStyle(
                         fontSize = 11.sp,
                         color = palette.color(R.color.widget_label),
@@ -106,7 +113,7 @@ class NewNoteGlanceWidget : GlanceAppWidget() {
                     .background(palette.color(R.color.widget_divider))
             )
 
-            // Right Button
+            // End button
             Column(
                 modifier = GlanceModifier
                     .defaultWeight()
@@ -119,11 +126,11 @@ class NewNoteGlanceWidget : GlanceAppWidget() {
                 palette.Icon(
                     drawable = R.drawable.ic_widget_checkbox,
                     colorId = R.color.widget_icon,
-                    contentDescription = context.getString(R.string.widget_new_list_note_label),
+                    contentDescription = text.getString(R.string.widget_new_list_note),
                     modifier = GlanceModifier.size(32.dp)
                 )
                 Text(
-                    text = context.getString(R.string.widget_new_list),
+                    text = text.getString(R.string.widget_new_list),
                     style = TextStyle(
                         fontSize = 11.sp,
                         color = palette.color(R.color.widget_label),

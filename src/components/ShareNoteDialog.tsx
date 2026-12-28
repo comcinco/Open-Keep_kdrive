@@ -15,7 +15,7 @@ import { describeShareError, shareNote, stopSharing } from "@/lib/shared-notes/s
 import { copyWithTextarea } from "@/utils/note-plain-text";
 import { showError, showSuccess } from "@/utils/toast";
 import type { Note } from "@/types/note";
-import { t } from "@/lib/i18n";
+import { t } from "@/i18n";
 
 interface ShareNoteDialogProps {
   isOpen: boolean;
@@ -111,7 +111,7 @@ const ShareNoteDialog: React.FC<ShareNoteDialogProps> = ({ isOpen, onClose, getN
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) { setIsConfirmingStop(false); onClose(); } }}>
       <DialogContent className="max-h-[85vh] w-[calc(100%-2rem)] overflow-y-auto rounded-dialog bg-surface-container-high text-text-primary sm:max-w-[400px]">
-        <DialogHeader className="text-left">
+        <DialogHeader className="text-start">
           <DialogTitle>{shared ? t("Shared note") : t("Share with other people")}</DialogTitle>
           <DialogDescription>
             {shared
@@ -127,12 +127,12 @@ const ShareNoteDialog: React.FC<ShareNoteDialogProps> = ({ isOpen, onClose, getN
             <InviteQr link={link} />
             {canShareLink && (
               <Button onClick={() => { void handleSend(); }}>
-                <Share2 className="mr-2 h-4 w-4" />
+                <Share2 className="me-2 h-4 w-4" />
                 {t("Send invitation")}
               </Button>
             )}
             <Button variant={canShareLink ? "outline" : "default"} onClick={() => { void handleCopy(); }}>
-              <Copy className="mr-2 h-4 w-4" />
+              <Copy className="me-2 h-4 w-4" />
               {t("Copy invitation")}
             </Button>
             {hasImages && <p className="text-xs text-muted-foreground">{t("Images aren't shared. They stay only in your copy.")}</p>}
@@ -144,7 +144,7 @@ const ShareNoteDialog: React.FC<ShareNoteDialogProps> = ({ isOpen, onClose, getN
                     : t("You'll keep your copy, but it won't update any more. The others go on sharing the note.")}
                 </p>
                 <Button variant="destructive" disabled={isBusy} onClick={() => { void handleStop(); }}>
-                  {isBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {isBusy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
                   {isOwner ? t("Stop sharing") : t("Leave shared note")}
                 </Button>
                 <Button variant="ghost" disabled={isBusy} onClick={() => setIsConfirmingStop(false)}>{t("Cancel")}</Button>
@@ -159,7 +159,7 @@ const ShareNoteDialog: React.FC<ShareNoteDialogProps> = ({ isOpen, onClose, getN
           <div className="flex flex-col gap-3">
             {hasImages && <p className="text-xs text-muted-foreground">{t("Images aren't shared. They stay only in your copy.")}</p>}
             <Button disabled={isBusy} onClick={() => { void run(() => shareNote(getNote())); }}>
-              {isBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isBusy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
               {t("Create invitation")}
             </Button>
           </div>

@@ -6,7 +6,7 @@ You can run the Open Keep web app on your own server, so nothing loads from open
 
 - **The same web app**, served from your own address.
 - **Notes stay in each browser**, encrypted, exactly as on openkeep.net. The server only hands out the app; it never stores notes. If you set a PIN, the copy that syncs is encrypted too.
-- **Sync through WebDAV only**, for example your Nextcloud. Google Drive, Dropbox and OneDrive aren't offered: they sign in through Open Keep's own registrations with those companies, which only work on Open Keep's own addresses.
+- **Sync through WebDAV**, for example your Nextcloud, **or a folder on your device** that an app such as Syncthing copies (Chrome and Edge only, and the site needs HTTPS). Google Drive, Dropbox and OneDrive aren't offered: they sign in through Open Keep's own registrations with those companies, which only work on Open Keep's own addresses.
 - **No contact with Open Keep's servers.** The self-hosted version has no usage counting, no page-view analytics, no feedback prompts and no error reporting. The links in Settings (website, privacy policy, support email) are still there, but nothing is sent unless you click them.
 
 ## Quick start
@@ -45,7 +45,7 @@ docker run -d --name open-keep -p 8080:8080 --restart unless-stopped \
   ghcr.io/hotshotjacko1/open-keep:latest
 ```
 
-Then in Open Keep: Settings → Open Sync Options → **Sync with WebDAV**.
+Then in Open Keep: Settings → Sync → **Sync with WebDAV**.
 - **WebDAV address:** it starts as `https://notes.example.com/webdav/remote.php/dav/files/`. Add your Nextcloud username and a `/` at the end. Nextcloud shows the exact username under Files → Files settings (bottom left) → WebDAV.
 - **Username:** your Nextcloud login name.
 - **App password:** create one in Nextcloud under Personal settings → Security → Devices & sessions, rather than using your main password.

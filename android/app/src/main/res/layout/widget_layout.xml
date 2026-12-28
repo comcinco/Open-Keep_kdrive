@@ -23,7 +23,7 @@
             android:layout_width="32dp"
             android:layout_height="32dp"
             android:src="@drawable/ic_widget_plus"
-            android:contentDescription="@string/widget_new_text_note_label" />
+            android:contentDescription="@string/widget_new_text_note" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -61,7 +61,7 @@
             android:layout_width="32dp"
             android:layout_height="32dp"
             android:src="@drawable/ic_widget_checkbox"
-            android:contentDescription="@string/widget_new_list_note_label" />
+            android:contentDescription="@string/widget_new_list_note" />
 
         <TextView
             android:layout_width="wrap_content"

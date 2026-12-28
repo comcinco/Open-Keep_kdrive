@@ -1,6 +1,8 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import { useEffect, useState } from "react";
 import { MonitorDown, Download, Smartphone } from "lucide-react";
+import { msg, t } from "@/i18n";
+import { Rich } from "@/i18n/react";
 import {
     Dialog,
     DialogContent,
@@ -16,17 +18,15 @@ import {
     InstallHelp,
     isInstallRequested,
     subscribeInstallOption,
-    WINDOWS_APP_URL,
+    DESKTOP_APP_URL,
 } from "@/lib/pwa";
-import { t, msg } from "@/lib/i18n";
-import Trans from "@/components/Trans";
 
 const SYNC_NOTE = msg("The installed app keeps its own copy of your notes: turn on sync to bring them across.");
 
 /**
  * The box the install link (app.openkeep.net/install, e.g. from the website)
- * opens: install steps for this browser, the Windows app on Windows, or the
- * store app on phones. Shown once per visit to the link.
+ * opens: install steps for this browser, the desktop app on Windows and Linux,
+ * or the store app on phones. Shown once per visit to the link.
  */
 const InstallAppDialog = () => {
     const [open, setOpen] = useState(() => isInstallRequested() && getInstallHelp() !== null);
@@ -57,18 +57,21 @@ const InstallAppDialog = () => {
             action = <Button onClick={() => void installWebApp(help.install)}>{t("Install")}</Button>;
             break;
         case "windows":
+        case "linux":
             icon = <Download className="h-5 w-5 text-brand" />;
             body = (
                 <>
                     <p>
-                        {t("The Windows app keeps your notes in an encrypted file on your PC, and can connect to AI tools.")}
+                        {help.kind === "linux"
+                            ? t("The Linux app keeps your notes in an encrypted file on your computer, and can connect to AI tools.")
+                            : t("The Windows app keeps your notes in an encrypted file on your PC, and can connect to AI tools.")}
                     </p>
                     {help.install && (
                         <p>
-                            <Trans
-                                text="Or <install>install the web app</install> from this browser instead."
+                            <Rich
+                                text={t("Or <link>install the web app</link> from this browser instead.")}
                                 tags={{
-                                    install: (text) => (
+                                    link: (text) => (
                                         <Button
                                             variant="link"
                                             onClick={() => void installWebApp(help.install!)}
@@ -84,8 +87,8 @@ const InstallAppDialog = () => {
                 </>
             );
             action = (
-                <Button onClick={() => { window.open(WINDOWS_APP_URL, "_blank"); close(); }}>
-                    {t("Get the Windows App")}
+                <Button onClick={() => { window.open(DESKTOP_APP_URL[help.kind], "_blank"); close(); }}>
+                    {help.kind === "linux" ? t("Get the Linux App") : t("Get the Windows App")}
                 </Button>
             );
             break;
@@ -93,9 +96,9 @@ const InstallAppDialog = () => {
             body = (
                 <>
                     <p>
-                        <Trans
-                            text="In Safari's menu bar, choose <strong>File → Add to Dock</strong>. Open Keep gets its own window and icon, and opens even when you're offline."
-                            tags={{ strong: (text) => <strong>{text}</strong> }}
+                        <Rich
+                            text={t("In Safari's menu bar, choose <b>File → Add to Dock</b>. Open Keep gets its own window and icon, and opens even when you're offline.")}
+                            tags={{ b: (text) => <strong>{text}</strong> }}
                         />
                     </p>
                     <p className="text-muted-foreground">{t(SYNC_NOTE)}</p>
@@ -120,10 +123,16 @@ const InstallAppDialog = () => {
             break;
         case "phone":
             icon = <Smartphone className="h-5 w-5 text-brand" />;
-            body = <p>{t("On phones and tablets, get Open Keep from {storeName}.", { storeName: t(help.storeName) })}</p>;
+            body = (
+                <p>
+                    {help.store === "google-play"
+                        ? t("On phones and tablets, get Open Keep from Google Play.")
+                        : t("On phones and tablets, get Open Keep from the App Store.")}
+                </p>
+            );
             action = (
                 <Button onClick={() => { window.open(help.storeUrl, "_blank"); close(); }}>
-                    {t("Open {storeName}", { storeName: t(help.storeName) })}
+                    {help.store === "google-play" ? t("Open Google Play") : t("Open the App Store")}
                 </Button>
             );
             break;

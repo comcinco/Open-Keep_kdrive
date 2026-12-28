@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => false } }));
 vi.mock("./platform", () => ({ isDesktopApp: () => false }));
 vi.mock("./share-intent", () => ({ captureWebShare: () => {} }));
+vi.mock("./one-drive-web-auth", () => ({ captureOneDriveWebCallback: () => {} }));
 
 const UA = {
     macChrome: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -56,7 +57,6 @@ describe("install help (the install link's box)", () => {
 
     it.each([
         ["Mac Chrome", UA.macChrome],
-        ["Linux Chrome", UA.linuxChrome],
     ])("%s: install button once the prompt arrives, instructions before", async (_name, ua) => {
         setBrowser(ua);
         const pwa = await loadPwa();
@@ -73,7 +73,6 @@ describe("install help (the install link's box)", () => {
 
     it.each([
         ["Mac Firefox", UA.macFirefox],
-        ["Linux Firefox", UA.linuxFirefox],
     ])("%s: explains Firefox can't install", async (_name, ua) => {
         setBrowser(ua);
         const pwa = await loadPwa();
@@ -89,6 +88,30 @@ describe("install help (the install link's box)", () => {
         expect(pwa.getInstallHelp()).toEqual({ kind: "windows", install: undefined });
     });
 
+    it.each([
+        ["Chrome", UA.linuxChrome],
+        ["Firefox", UA.linuxFirefox],
+    ])("Linux %s: the Linux app", async (_name, ua) => {
+        setBrowser(ua);
+        const pwa = await loadPwa();
+        expect(pwa.getInstallHelp()).toEqual({ kind: "linux", install: undefined });
+    });
+
+    it("Linux with the prompt: the web app as a second choice", async () => {
+        setBrowser(UA.linuxChrome);
+        const pwa = await loadPwa();
+        offerInstallPrompt();
+        const help = pwa.getInstallHelp();
+        expect(help?.kind).toBe("linux");
+        expect(help && "install" in help && help.install).toBeTypeOf("function");
+    });
+
+    it("a Chromebook: no Linux app", async () => {
+        setBrowser("Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+        const pwa = await loadPwa();
+        expect(pwa.getInstallHelp()).toEqual({ kind: "chromium" });
+    });
+
     it("Windows with the prompt: the web app as a second choice", async () => {
         setBrowser(UA.windowsEdge);
         const pwa = await loadPwa();
@@ -99,13 +122,13 @@ describe("install help (the install link's box)", () => {
     });
 
     it.each([
-        ["Android", UA.android, 0, "Google Play"],
-        ["iPhone", UA.iphone, 5, "the App Store"],
-        ["iPad (reports itself as a Mac)", UA.macSafari, 5, "the App Store"],
-    ])("%s: the store app", async (_name, ua, touchPoints, storeName) => {
+        ["Android", UA.android, 0, "google-play"],
+        ["iPhone", UA.iphone, 5, "app-store"],
+        ["iPad (reports itself as a Mac)", UA.macSafari, 5, "app-store"],
+    ])("%s: the store app", async (_name, ua, touchPoints, store) => {
         setBrowser(ua, { touchPoints });
         const pwa = await loadPwa();
-        expect(pwa.getInstallHelp()).toMatchObject({ kind: "phone", storeName });
+        expect(pwa.getInstallHelp()).toMatchObject({ kind: "phone", store });
     });
 
     it("already running installed: nothing", async () => {
