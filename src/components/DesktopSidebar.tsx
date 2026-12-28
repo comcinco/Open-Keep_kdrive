@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { GripVertical } from "lucide-react";
 import SidebarNav from "@/components/SidebarNav";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 /** M3 navigation rail width. Nav items are laid out so their icons sit centred in it. */
 export const RAIL_WIDTH = 72;
@@ -111,7 +112,7 @@ const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ collapsed, uniqueTags, 
         <div
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize sidebar"
+          aria-label={t("Resize sidebar")}
           aria-valuemin={MIN_WIDTH}
           aria-valuemax={MAX_WIDTH}
           aria-valuenow={width}

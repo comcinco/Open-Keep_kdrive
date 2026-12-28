@@ -1,5 +1,7 @@
 package com.jackbarkerapps.openkeep
 
+import android.content.Context
+
 /**
  * Represents the user's filter choice for a Note Collection widget instance.
  * Saved to SharedPreferences per appWidgetId.
@@ -14,10 +16,10 @@ data class FilterPrefs(
         const val FILTER_LABEL = "label"
     }
 
-    fun displayName(): String = when (type) {
-        FILTER_ALL -> "All Notes"
-        FILTER_PINNED -> "Pinned Notes"
-        FILTER_LABEL -> "Label: $value"
-        else -> "All Notes"
+    fun displayName(context: Context): String = when (type) {
+        FILTER_ALL -> context.getString(R.string.widget_all_notes)
+        FILTER_PINNED -> context.getString(R.string.widget_pinned_notes)
+        FILTER_LABEL -> context.getString(R.string.widget_label_filter, value)
+        else -> context.getString(R.string.widget_all_notes)
     }
 }

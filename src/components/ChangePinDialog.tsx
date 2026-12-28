@@ -17,6 +17,7 @@ import { validateNewPin } from "@/lib/pin";
 import { resetAppState } from "@/lib/reset-app-state";
 import ResetDialog from "./ResetDialog";
 import { useBackToClose } from "@/hooks/use-back-to-close";
+import { t } from "@/lib/i18n";
 
 interface ChangePinDialogProps {
     isOpen: boolean;
@@ -45,17 +46,17 @@ const ChangePinDialog: React.FC<ChangePinDialogProps> = ({ isOpen, onClose }) =>
 
     const handleChangePin = async () => {
         if (!currentPin) {
-            showError("Please enter your current PIN");
+            showError(t("Please enter your current PIN"));
             return;
         }
 
         const lockRemaining = getLockRemainingMs();
         if (lockRemaining > 0) {
-            showError(`Too many attempts. Try again in ${formatLockRemaining(lockRemaining)}.`);
+            showError(t("Too many attempts. Try again in {time}.", { time: formatLockRemaining(lockRemaining) }));
             return;
         }
 
-        const validationError = validateNewPin(newPin, confirmPin, { currentPin, label: "New PIN" });
+        const validationError = validateNewPin(newPin, confirmPin, { currentPin });
         if (validationError) {
             showError(validationError);
             return;
@@ -68,8 +69,8 @@ const ChangePinDialog: React.FC<ChangePinDialogProps> = ({ isOpen, onClose }) =>
                 const state = recordFailedAttempt();
                 showError(
                     state.locked
-                        ? `Too many attempts. Try again in ${formatLockRemaining(state.remainingMs)}.`
-                        : "Current PIN is incorrect"
+                        ? t("Too many attempts. Try again in {time}.", { time: formatLockRemaining(state.remainingMs) })
+                        : t("Current PIN is incorrect")
                 );
                 return;
             }
@@ -78,11 +79,11 @@ const ChangePinDialog: React.FC<ChangePinDialogProps> = ({ isOpen, onClose }) =>
             // One native re-key; there is no stored PIN left to update alongside it.
             await changeEncryptionPin(currentPin, newPin);
 
-            showSuccess("Encryption PIN changed successfully");
+            showSuccess(t("Encryption PIN changed successfully"));
             onClose();
         } catch (error) {
             console.error(error);
-            showError("Failed to change PIN. Please try again.");
+            showError(t("Failed to change PIN. Please try again."));
         } finally {
             setIsLoading(false);
         }
@@ -99,7 +100,7 @@ const ChangePinDialog: React.FC<ChangePinDialogProps> = ({ isOpen, onClose }) =>
             // means the notes can't be opened again: delete them (web included).
             await resetAppState({ deleteCloudData: true });
 
-            showSuccess("App reset successfully");
+            showSuccess(t("App reset successfully"));
             
             // Bypass onClose() so window.history.back() isn't triggered from the cleanup
             // Use reload inside a timeout to prevent the current state from lingering in history 
@@ -109,7 +110,7 @@ const ChangePinDialog: React.FC<ChangePinDialogProps> = ({ isOpen, onClose }) =>
             }, 100);
         } catch (e) {
             console.error(e);
-            showError("Failed to reset app");
+            showError(t("Failed to reset app"));
         } finally {
             setIsResetting(false);
             setIsResetDialogOpen(false);
@@ -125,13 +126,13 @@ const ChangePinDialog: React.FC<ChangePinDialogProps> = ({ isOpen, onClose }) =>
                 <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-left">
                     <Button variant="ghost" size="icon" onClick={onClose} className="touch-target shrink-0 mt-0 h-8 w-8">
                         <ArrowLeft className="h-5 w-5 text-secondary" />
-                        <span className="sr-only">Back</span>
+                        <span className="sr-only">{t("Back")}</span>
                     </Button>
-                    <DialogTitle>Change Encryption PIN</DialogTitle>
+                    <DialogTitle>{t("Change Encryption PIN")}</DialogTitle>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
                     <div className="flex flex-col gap-2">
-                        <Label htmlFor="current-pin">Current PIN</Label>
+                        <Label htmlFor="current-pin">{t("Current PIN")}</Label>
                         <Input
                             id="current-pin"
                             type="password"
@@ -139,14 +140,14 @@ const ChangePinDialog: React.FC<ChangePinDialogProps> = ({ isOpen, onClose }) =>
                             pattern="[0-9]*"
                             value={currentPin}
                             onChange={(e) => setCurrentPin(e.target.value)}
-                            placeholder="Enter current PIN"
+                            placeholder={t("Enter current PIN")}
                             disabled={isLoading}
                             maxLength={6}
                         />
                     </div>
 
                     <div className="flex flex-col gap-2">
-                        <Label htmlFor="new-pin">New PIN</Label>
+                        <Label htmlFor="new-pin">{t("New PIN")}</Label>
                         <Input
                             id="new-pin"
                             type="password"
@@ -154,14 +155,14 @@ const ChangePinDialog: React.FC<ChangePinDialogProps> = ({ isOpen, onClose }) =>
                             pattern="[0-9]*"
                             value={newPin}
                             onChange={(e) => setNewPin(e.target.value)}
-                            placeholder="4-6 digits"
+                            placeholder={t("4-6 digits")}
                             disabled={isLoading}
                             maxLength={6}
                         />
                     </div>
 
                     <div className="flex flex-col gap-2">
-                        <Label htmlFor="confirm-pin">Confirm New PIN</Label>
+                        <Label htmlFor="confirm-pin">{t("Confirm New PIN")}</Label>
                         <Input
                             id="confirm-pin"
                             type="password"
@@ -174,7 +175,7 @@ const ChangePinDialog: React.FC<ChangePinDialogProps> = ({ isOpen, onClose }) =>
                                     handleChangePin();
                                 }
                             }}
-                            placeholder="Retype new PIN"
+                            placeholder={t("Retype new PIN")}
                             disabled={isLoading}
                             maxLength={6}
                         />
@@ -182,10 +183,10 @@ const ChangePinDialog: React.FC<ChangePinDialogProps> = ({ isOpen, onClose }) =>
                 </div>
                 <div className="flex flex-col items-center mt-2">
                     <Button variant="link" className="text-muted-foreground text-sm mb-2" onClick={handleForgotPin}>
-                        Forgot PIN?
+                        {t("Forgot PIN?")}
                     </Button>
                     <Button onClick={handleChangePin} disabled={isLoading || !currentPin || !newPin || !confirmPin} className="w-full">
-                        {isLoading ? "Changing..." : "Change PIN"}
+                        {isLoading ? t("Changing...") : t("Change PIN")}
                     </Button>
                 </div>
                 <ResetDialog

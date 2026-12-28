@@ -3,6 +3,7 @@ import React from "react";
 import { Ban, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DEFAULT_NOTE_COLOR, NOTE_COLORS } from "@/lib/note-colors";
+import { t } from "@/lib/i18n";
 
 interface NoteColorPickerProps {
     value?: string;
@@ -21,7 +22,7 @@ const NoteColorPicker: React.FC<NoteColorPickerProps> = ({ value, onChange, disa
     return (
         <div
             role="radiogroup"
-            aria-label="Note colour"
+            aria-label={t("Note colour")}
             className="flex flex-wrap items-center gap-2 p-1"
         >
             {NOTE_COLORS.map((color) => {
@@ -34,8 +35,8 @@ const NoteColorPicker: React.FC<NoteColorPickerProps> = ({ value, onChange, disa
                         type="button"
                         role="radio"
                         aria-checked={isSelected}
-                        aria-label={color.label}
-                        title={color.label}
+                        aria-label={t(color.label)}
+                        title={t(color.label)}
                         disabled={disabled}
                         onClick={() => onChange(color.id)}
                         style={

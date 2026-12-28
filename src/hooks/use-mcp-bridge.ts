@@ -35,6 +35,7 @@ import {
   addChecklistItems, ChecklistEdit, editChecklistItem, isChecklistNote, newChecklist, removeChecklistItemsByText, replaceChecklist, setChecklistItemsChecked,
 } from "@/lib/mcp-bridge/checklist-ops";
 import { BridgeErrorCode, BridgeOp, BridgeRequest, BridgeResponse, NoteFull, NoteSummary, TagInfo } from "@/lib/mcp-bridge/protocol";
+import { t, tn } from "@/lib/i18n";
 
 // Base of the port range. Each MCP client runs its own copy of the server
 // and takes the first free port from here, so the app connects across the
@@ -143,8 +144,10 @@ function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? (value as unknown[]).filter((v): v is string => typeof v === "string") : [];
 }
 
-function countItems(count: number): string {
-  return `${count} item${count === 1 ? "" : "s"}`;
+function addedLabel(op: "append_to_note" | "prepend_to_note", title: string): string {
+  return op === "append_to_note"
+    ? t("Claude added to \"{title}\"", { title })
+    : t("Claude added to the start of \"{title}\"", { title });
 }
 
 export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDeleteTag, handleSetLabel }: McpBridgeHandlers): McpBridgeState {
@@ -240,11 +243,11 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
 
     showSuccess(label, {
       action: {
-        label: "Undo",
+        label: t("Undo"),
         onClick: async () => {
           await undo();
           setActivity((prev) => prev.filter((e) => e.id !== entry.id));
-          showSuccess("Undone");
+          showSuccess(t("Undone"));
         },
       },
       duration: 10000,
@@ -256,7 +259,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
     if (!entry) return;
     await entry.undo();
     setActivity((prev) => prev.filter((e) => e.id !== id));
-    showSuccess("Undone");
+    showSuccess(t("Undone"));
   }, [activity]);
 
   // --- The 19 ops -------------------------------------------------------
@@ -374,7 +377,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
           updatedAt: now,
         };
         const trimmed = await saveNote(newNote);
-        recordActivity(`Claude created "${title}"`, async () => {
+        recordActivity(t("Claude created \"{title}\"", { title }), async () => {
           // Undoing a create moves it to the bin, same as any other
           // delete -- recoverable, never a silent hard-remove. It bins the
           // note as it is now, so edits the user made since go with it to
@@ -407,7 +410,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
           updatedAt: Date.now(),
         };
         const trimmed = await saveNote(updated);
-        recordActivity(`Claude edited "${updated.title}"`, async () => { await saveNote({ ...before, updatedAt: undoUpdatedAt(before.id) }); });
+        recordActivity(t("Claude edited \"{title}\"", { title: updated.title }), async () => { await saveNote({ ...before, updatedAt: undoUpdatedAt(before.id) }); });
         return { note: toFull(updated), trimmed };
       }
 
@@ -418,14 +421,14 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         if (!text) throw { code: "INVALID_PARAMS", message: "text is required." };
         if (isChecklistNote(note)) {
           const edit = addChecklistItems(note.content, [text], { position: op === "append_to_note" ? "end" : "start" });
-          return saveChecklistEdit(note, edit, `Claude ${op === "append_to_note" ? "added to" : "added to the start of"} "${note.title}"`);
+          return saveChecklistEdit(note, edit, addedLabel(op, note.title));
         }
         const fragment = toHtmlIfPlain(text);
         const before = { ...note };
         const newContent = op === "append_to_note" ? note.content + fragment : fragment + note.content;
         const updated: Note = { ...note, content: newContent, tags: withTag(note.tags, AI_EDITED_TAG), updatedAt: Date.now() };
         const trimmed = await saveNote(updated);
-        recordActivity(`Claude ${op === "append_to_note" ? "added to" : "added to the start of"} "${updated.title}"`, async () => { await saveNote({ ...before, updatedAt: undoUpdatedAt(before.id) }); });
+        recordActivity(addedLabel(op, updated.title), async () => { await saveNote({ ...before, updatedAt: undoUpdatedAt(before.id) }); });
         return { note: toFull(updated), trimmed };
       }
 
@@ -435,7 +438,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
           position: params.position === "start" ? "start" : "end",
           parent: typeof params.parent === "string" ? params.parent : undefined,
         });
-        return saveChecklistEdit(note, edit, `Claude added ${countItems(edit.count)} to "${note.title}"`);
+        return saveChecklistEdit(note, edit, tn(edit.count, "Claude added {count} item to \"{title}\"", "Claude added {count} items to \"{title}\"", { title: note.title }));
       }
 
       case "check_checklist_items": {
@@ -444,13 +447,15 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         if (items.length === 0) throw { code: "INVALID_PARAMS", message: "items must be a non-empty array." };
         const checked = params.checked !== false;
         const edit = setChecklistItemsChecked(note.content, items, checked);
-        return saveChecklistEdit(note, edit, `Claude ${checked ? "ticked" : "unticked"} ${countItems(edit.count)} in "${note.title}"`);
+        return saveChecklistEdit(note, edit, checked
+          ? tn(edit.count, "Claude ticked {count} item in \"{title}\"", "Claude ticked {count} items in \"{title}\"", { title: note.title })
+          : tn(edit.count, "Claude unticked {count} item in \"{title}\"", "Claude unticked {count} items in \"{title}\"", { title: note.title }));
       }
 
       case "edit_checklist_item": {
         const note = requireChecklist(params.id);
         const edit = editChecklistItem(note.content, String(params.item ?? ""), String(params.text ?? ""));
-        return saveChecklistEdit(note, edit, `Claude edited an item in "${note.title}"`);
+        return saveChecklistEdit(note, edit, t("Claude edited an item in \"{title}\"", { title: note.title }));
       }
 
       case "remove_checklist_items": {
@@ -458,7 +463,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         const items = stringArray(params.items);
         if (items.length === 0) throw { code: "INVALID_PARAMS", message: "items must be a non-empty array." };
         const edit = removeChecklistItemsByText(note.content, items);
-        return saveChecklistEdit(note, edit, `Claude removed ${countItems(edit.count)} from "${note.title}"`);
+        return saveChecklistEdit(note, edit, tn(edit.count, "Claude removed {count} item from \"{title}\"", "Claude removed {count} items from \"{title}\"", { title: note.title }));
       }
 
       case "delete_note": {
@@ -478,7 +483,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         };
         await saveNote(updated);
         await syncReminderWithBin(updated);
-        recordActivity(`Claude deleted "${note.title}"`, async () => {
+        recordActivity(t("Claude deleted \"{title}\"", { title: note.title }), async () => {
           const restored = { ...before, updatedAt: undoUpdatedAt(before.id) };
           await saveNote(restored);
           await syncReminderWithBin(restored);
@@ -500,7 +505,9 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         await saveNote(updated);
         // Undo puts back the tags only, as the bulk label ops do, so an edit
         // the user made to the note since is kept (C3-35).
-        recordActivity(`Claude ${op === "add_tags_to_note" ? "tagged" : "untagged"} "${updated.title}"`, async () => { await restoreTags([before]); });
+        recordActivity(op === "add_tags_to_note"
+          ? t("Claude tagged \"{title}\"", { title: updated.title })
+          : t("Claude untagged \"{title}\"", { title: updated.title }), async () => { await restoreTags([before]); });
         return toFull(updated);
       }
 
@@ -513,7 +520,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         const toExisted = readCustomTags().includes(to) || currentNotes.some((n) => n.tags.includes(to));
         markWrite();
         await handleRenameTagRef.current(from, to);
-        recordActivity(`Claude renamed tag "${from}" to "${to}" on ${affected.length} note${affected.length === 1 ? "" : "s"}`, async () => {
+        recordActivity(tn(affected.length, "Claude renamed tag \"{from}\" to \"{to}\" on {count} note", "Claude renamed tag \"{from}\" to \"{to}\" on {count} notes", { from, to }), async () => {
           await restoreTags(affected);
           // The rename recorded `from` as deleted and `to` as created; reverse both,
           // or sync keeps the rename on every other device.
@@ -529,7 +536,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         const affected = currentNotes.filter((n) => n.tags.includes(tag)).map((n) => ({ ...n }));
         markWrite();
         await handleDeleteTagRef.current(tag);
-        recordActivity(`Claude removed tag "${tag}" from ${affected.length} note${affected.length === 1 ? "" : "s"}`, async () => {
+        recordActivity(tn(affected.length, "Claude removed tag \"{tag}\" from {count} note", "Claude removed tag \"{tag}\" from {count} notes", { tag }), async () => {
           await restoreTags(affected);
           handleSetLabelRef.current(tag, true);
         });
@@ -618,7 +625,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
     const fresh = generateToken();
     localStorage.setItem(STORAGE_KEYS.token, fresh);
     setTokenState(fresh);
-    showSuccess("New pairing token generated - update it in your AI tool");
+    showSuccess(t("New pairing token generated - update it in your AI tool"));
   }, []);
 
   const disconnectAccess = useCallback(() => {
@@ -630,7 +637,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
     setWriteEnabledState(false);
     setActivity([]);
     clientRef.current?.disconnect();
-    showSuccess("AI access disconnected");
+    showSuccess(t("AI access disconnected"));
   }, []);
 
   return { connectionState, rejectReason, retryConnection, connectedCount, readEnabled, writeEnabled, setReadEnabled, setWriteEnabled, token, regenerateToken, activity, undoActivity, disconnectAccess };

@@ -17,6 +17,7 @@ import { isUsageReportingEnabled } from "@/lib/build-flavor";
 import { submitFeedback } from "@/lib/usage-reporting";
 import { isPlayBillingAvailable } from "@/lib/play-billing";
 import { readCachedEntitlements, refreshPurchases } from "@/lib/subscriptions";
+import { t } from "@/lib/i18n";
 
 type LaunchCardKind = "update" | "feedback" | "support" | null;
 
@@ -96,28 +97,28 @@ const LaunchCard: React.FC = () => {
     <>
       {card === "update" && (
         <PromptCard
-          title="App updated"
+          title={t("App updated")}
           leaving={leaving}
           onLeft={left}
-          secondaryLabel="Dismiss"
+          secondaryLabel={t("Dismiss")}
           onSecondary={closeUpdate}
-          primaryLabel="What's New"
+          primaryLabel={t("What's New")}
           onPrimary={() => {
             closeUpdate();
             setIsChangelogOpen(true);
           }}
         >
-          Open Keep was just updated to {__APP_VERSION__}. Would you like to see the release notes?
+          {t("Open Keep was just updated to {version}. Would you like to see the release notes?", { version: __APP_VERSION__ })}
         </PromptCard>
       )}
       {card === "support" && (
         <PromptCard
-          title="Enjoying Open Keep?"
+          title={t("Enjoying Open Keep?")}
           leaving={leaving}
           onLeft={left}
-          secondaryLabel="Maybe later"
+          secondaryLabel={t("Maybe later")}
           onSecondary={hide}
-          primaryLabel={isPlayBillingAvailable() ? "Support" : "Donate"}
+          primaryLabel={isPlayBillingAvailable() ? t("Support") : t("Donate")}
           onPrimary={() => {
             snoozeLaunchPrompt(SUPPORT_PROMPT, AFTER_DONATE_DELAY_MS);
             hide();
@@ -127,8 +128,8 @@ const LaunchCard: React.FC = () => {
           }}
         >
           {isPlayBillingAvailable()
-            ? "Open Keep is free and open source. Becoming a Supporter helps keep it that way."
-            : "Open Keep is free and open source. A donation helps keep it that way."}
+            ? t("Open Keep is free and open source. Becoming a Supporter helps keep it that way.")
+            : t("Open Keep is free and open source. A donation helps keep it that way.")}
         </PromptCard>
       )}
       <ChangelogDialog

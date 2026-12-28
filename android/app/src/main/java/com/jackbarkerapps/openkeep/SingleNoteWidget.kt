@@ -81,7 +81,8 @@ class SingleNoteGlanceWidget : GlanceAppWidget() {
                 }
             }
 
-            WidgetContent(context, WidgetPalette(context, WidgetOptions.observe(context).theme), loaded.note, loaded.noteId)
+            val options = WidgetOptions.observe(context)
+            WidgetContent(options.localized(context), WidgetPalette(context, options.theme), loaded.note, loaded.noteId)
         }
     }
 
@@ -105,14 +106,15 @@ class SingleNoteGlanceWidget : GlanceAppWidget() {
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        val strings = WidgetOptions.load(context).localized(context)
         val fakeNote = NoteEntity(
-            id = "preview", title = "Shopping List", content = "This is a preview\n- [ ] Milk\n- [x] Eggs",
+            id = "preview", title = strings.getString(R.string.widget_preview_shopping_list), content = strings.getString(R.string.widget_preview_single_items),
             type = "list", createdAt = 0L, updatedAt = 0L, tags = "[]", isPinned = false,
             isArchived = false, deleted = false, syncState = "", images = "[]",
             reminder = null, recurrence = null
         )
         provideContent {
-            WidgetContent(context, WidgetPalette(context, WidgetOptions.THEME_SYSTEM), fakeNote, "preview")
+            WidgetContent(strings, WidgetPalette(context, WidgetOptions.THEME_SYSTEM), fakeNote, "preview")
         }
     }
 
@@ -149,18 +151,18 @@ class SingleNoteGlanceWidget : GlanceAppWidget() {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = if (noteId == null) "Not Configured" else "Note Unavailable",
+                        text = context.getString(if (noteId == null) R.string.widget_not_configured else R.string.widget_note_unavailable),
                         style = TextStyle(fontSize = 14.sp, color = palette.color(R.color.widget_heading), fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = "Tap to open Open Keep",
+                        text = context.getString(R.string.widget_tap_to_open),
                         style = TextStyle(fontSize = 12.sp, color = palette.color(R.color.widget_text_secondary))
                     )
                 }
                 return@Column
             }
 
-            val title = WidgetText.displayTitle(note)
+            val title = WidgetText.displayTitle(note, context.getString(R.string.widget_untitled))
             val openNoteIntent = Intent(Intent.ACTION_VIEW).apply {
                 data = Uri.parse("openkeep://open-note/$noteId")
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

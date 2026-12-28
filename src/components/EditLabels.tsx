@@ -7,6 +7,7 @@ import { Tag, Trash2, Pencil, Check, Plus, ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEffect } from "react";
 import { useBackToClose } from "@/hooks/use-back-to-close";
+import { t } from "@/lib/i18n";
 
 interface EditLabelsProps {
     isOpen: boolean;
@@ -57,9 +58,9 @@ const EditLabels: React.FC<EditLabelsProps> = ({
                 <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-left shrink-0">
                     <Button variant="ghost" size="icon" onClick={onClose} className="touch-target shrink-0 mt-0 h-8 w-8">
                         <ArrowLeft className="h-5 w-5 text-secondary" />
-                        <span className="sr-only">Back</span>
+                        <span className="sr-only">{t("Back")}</span>
                     </Button>
-                    <DialogTitle>Edit Labels</DialogTitle>
+                    <DialogTitle>{t("Edit Labels")}</DialogTitle>
                 </DialogHeader>
 
                 <div className="py-4 space-y-2 flex flex-col flex-1 min-h-0">
@@ -76,7 +77,7 @@ const EditLabels: React.FC<EditLabelsProps> = ({
                         <Input
                             value={newLabel}
                             onChange={(e) => setNewLabel(e.target.value)}
-                            placeholder="Create new label"
+                            placeholder={t("Create new label")}
                             dir="auto"
                             className="border-none shadow-none focus-visible:ring-0 px-0 placeholder:text-foreground"
                             onKeyDown={(e) => {

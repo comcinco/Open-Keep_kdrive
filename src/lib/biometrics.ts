@@ -18,6 +18,7 @@ import {
     type BiometricOptions,
 } from "@capgo/capacitor-native-biometric";
 import { isDesktopApp } from "@/lib/platform";
+import { t } from "@/lib/i18n";
 
 export interface BiometricsApi {
     isAvailable(): Promise<{ isAvailable: boolean }>;
@@ -35,7 +36,7 @@ const desktop: BiometricsApi = {
     },
     async verifyIdentity(options) {
         const { invoke } = await import("@tauri-apps/api/core");
-        await invoke("bio_verify", { reason: options.reason || options.title || "Unlock Open Keep" });
+        await invoke("bio_verify", { reason: options.reason || options.title || t("Unlock Open Keep") });
     },
     async setCredentials(options) {
         const { invoke } = await import("@tauri-apps/api/core");

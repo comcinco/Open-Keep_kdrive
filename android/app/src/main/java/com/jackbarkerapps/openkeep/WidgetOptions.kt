@@ -1,18 +1,31 @@
 package com.jackbarkerapps.openkeep
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import com.jackbarkerapps.openkeep.data.NoteEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.text.Collator
+import java.util.Locale
 
 /**
- * What the app tells the home-screen widgets: the Widget theme setting, and the
- * order its notes are sorted in. The web app owns both (lib/widget-options.ts)
+ * What the app tells the home-screen widgets: the Widget theme setting, the
+ * language it is shown in ("" until the app has said), and the order its notes
+ * are sorted in. The web app owns both (lib/widget-options.ts)
  * and sends them through NoteStoragePlugin.setWidgetOptions.
  */
-data class WidgetOptions(val theme: String, val sort: String) {
+data class WidgetOptions(val theme: String, val sort: String, val language: String) {
+
+    /**
+     * A context whose strings are in the app's language, which can differ from the
+     * phone's. Only for getString: colours should come from the original one.
+     */
+    fun localized(context: Context): Context {
+        if (language.isEmpty()) return context
+        val override = Configuration().apply { setLocale(Locale.forLanguageTag(language)) }
+        return context.createConfigurationContext(override)
+    }
 
     /** Pinned notes first, then the app's sort order (Index.tsx). */
     fun noteOrder(): Comparator<NoteEntity> {
@@ -26,7 +39,8 @@ data class WidgetOptions(val theme: String, val sort: String) {
     }
 
     fun save(context: Context) {
-        prefs(context).edit().putString(KEY_THEME, theme).putString(KEY_SORT, sort).apply()
+        prefs(context).edit().putString(KEY_THEME, theme).putString(KEY_SORT, sort)
+            .putString(KEY_LANGUAGE, language).apply()
         live(context).value = this
     }
 
@@ -39,6 +53,7 @@ data class WidgetOptions(val theme: String, val sort: String) {
 
         private const val KEY_THEME = "theme"
         private const val KEY_SORT = "sort"
+        private const val KEY_LANGUAGE = "language"
 
         private fun prefs(context: Context) =
             context.getSharedPreferences("widget_options", Context.MODE_PRIVATE)
@@ -55,6 +70,7 @@ data class WidgetOptions(val theme: String, val sort: String) {
             WidgetOptions(
                 theme = it.getString(KEY_THEME, null) ?: THEME_SYSTEM,
                 sort = it.getString(KEY_SORT, null) ?: SORT_RECENT,
+                language = it.getString(KEY_LANGUAGE, null) ?: "",
             )
         }
 

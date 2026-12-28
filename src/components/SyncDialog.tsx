@@ -27,6 +27,8 @@ import { loadNotes, verifyEncryptionPin, type SyncConflictReason, type SyncResul
 import { disableEncryption } from "@/lib/encryption-pin";
 import { getSessionPin, isEncryptionEnabled, setCloudKeyCache, setCloudKeyPushPending, setSessionPin } from "@/lib/pin";
 import { useBackToClose } from "@/hooks/use-back-to-close";
+import { t } from "@/lib/i18n";
+import Trans from "@/components/Trans";
 
 interface SyncDialogProps {
   isOpen: boolean;
@@ -155,11 +157,11 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
     if (sessionPin) return sessionPin;
     const typed = providedPin.trim();
     if (!typed) {
-      showError("Enter this device's encryption PIN");
+      showError(t("Enter this device's encryption PIN"));
       return null;
     }
     if (!(await verifyEncryptionPin(typed))) {
-      showError("Incorrect PIN");
+      showError(t("Incorrect PIN"));
       return null;
     }
     setSessionPin(typed);
@@ -182,10 +184,10 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
       await disableEncryption(pin);
     } catch (e) {
       console.error(e);
-      showError("Failed to turn off encryption. Please try again.");
+      showError(t("Failed to turn off encryption. Please try again."));
       return;
     }
-    showSuccess("Encryption turned off on this device");
+    showSuccess(t("Encryption turned off on this device"));
     applyResult(await conflictData.activeService.sync(), conflictData.activeService);
   };
 
@@ -225,23 +227,23 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
         <DialogHeader className="flex flex-row items-start gap-2 space-y-0 text-left">
           <Button variant="ghost" size="icon" onClick={onClose} className="touch-target shrink-0 mt-0 h-8 w-8">
               <ArrowLeft className="h-5 w-5 text-secondary" />
-              <span className="sr-only">Back</span>
+              <span className="sr-only">{t("Back")}</span>
           </Button>
           <div className="flex flex-col gap-1">
-            <DialogTitle>Sync Options</DialogTitle>
+            <DialogTitle>{t("Sync Options")}</DialogTitle>
             <DialogDescription>
-              Manage your cloud sync connections and settings.
+              {t("Manage your cloud sync connections and settings.")}
             </DialogDescription>
           </div>
         </DialogHeader>
         <div className="grid gap-4 py-4 min-h-0 overflow-y-auto -mx-6 px-6">
           <div className="flex flex-col gap-4">
-            <Label>Cloud Sync</Label>
+            <Label>{t("Cloud Sync")}</Label>
 
 
 
             <p className="text-sm text-text-primary">
-              Sync your notes to a cloud provider to keep them backed up and accessible.
+              {t("Sync your notes to a cloud provider to keep them backed up and accessible.")}
             </p>
 
             {!activeService && showWebDavForm ? (
@@ -254,7 +256,7 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
                 {isSelfHosted ? null : googleDrive.isAvailable ? (
                   <Button
                     onClick={async () => {
-                      showSuccess("Initiating Google Login...");
+                      showSuccess(t("Initiating Google Login..."));
                       const result = await googleDrive.login();
                       if (result && result.status === "conflict" && 'cloudPayload' in result) {
                         setConflictData({ activeService: googleDrive, cloudPayload: result.cloudPayload, reason: result.reason });
@@ -264,49 +266,48 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
                     variant="outline"
                     type="button"
                   >
-                    <GoogleDriveIcon className="mr-2 h-4 w-4" /> Sync with Google Drive
+                    <GoogleDriveIcon className="mr-2 h-4 w-4" /> {t("Sync with Google Drive")}
                   </Button>
                 ) : (
                   <div className="flex flex-col gap-1">
                     <Button className="w-full justify-start" variant="outline" type="button" disabled>
-                      <GoogleDriveIcon className="mr-2 h-4 w-4" /> Sync with Google Drive
+                      <GoogleDriveIcon className="mr-2 h-4 w-4" /> {t("Sync with Google Drive")}
                     </Button>
                     <p className="text-xs text-muted-foreground px-1">
-                      Google Drive sync is available in the full build at{" "}
-                      <a href={FULL_BUILD_PLAY_URL} target="_blank" rel="noreferrer" className="underline">
-                        Google Play
-                      </a>{" "}
-                      or{" "}
-                      <a href={FULL_BUILD_GITHUB_URL} target="_blank" rel="noreferrer" className="underline">
-                        GitHub
-                      </a>.
+                      <Trans
+                        text="Google Drive sync is available in the full build at <play>Google Play</play> or <github>GitHub</github>."
+                        tags={{
+                          play: (text) => <a href={FULL_BUILD_PLAY_URL} target="_blank" rel="noreferrer" className="underline">{text}</a>,
+                          github: (text) => <a href={FULL_BUILD_GITHUB_URL} target="_blank" rel="noreferrer" className="underline">{text}</a>,
+                        }}
+                      />
                     </p>
                   </div>
                 )}
                 {areOAuthSyncProvidersAvailable && (
                   <>
                     <Button onClick={() => oneDrive.login()} className="w-full justify-start" variant="outline" type="button">
-                      <OneDriveIcon className="mr-2 h-4 w-4" /> Sync with OneDrive
+                      <OneDriveIcon className="mr-2 h-4 w-4" /> {t("Sync with OneDrive")}
                     </Button>
                     <Button onClick={() => dropbox.login()} className="w-full justify-start" variant="outline" type="button">
-                      <DropboxIcon className="mr-2 h-4 w-4" /> Sync with Dropbox
+                      <DropboxIcon className="mr-2 h-4 w-4" /> {t("Sync with Dropbox")}
                     </Button>
                   </>
                 )}
                 <Button onClick={() => setShowWebDavForm(true)} className="w-full justify-start" variant="outline" type="button">
-                  <Server className="mr-2 h-4 w-4" /> Sync with WebDAV (Nextcloud, etc.)
+                  <Server className="mr-2 h-4 w-4" /> {t("Sync with WebDAV (Nextcloud, etc.)")}
                 </Button>
                 {isKDriveSyncAvailable() ? (
                   <Button onClick={() => setShowKDriveForm(true)} className="w-full justify-start" variant="outline" type="button">
-                    <Cloud className="mr-2 h-4 w-4" /> Sync with Infomaniak kDrive
+                    <Cloud className="mr-2 h-4 w-4" /> {t("Sync with Infomaniak kDrive")}
                   </Button>
                 ) : !isSelfHosted && (
                   <div className="flex flex-col gap-1">
                     <Button className="w-full justify-start" variant="outline" type="button" disabled>
-                      <Cloud className="mr-2 h-4 w-4" /> Sync with Infomaniak kDrive
+                      <Cloud className="mr-2 h-4 w-4" /> {t("Sync with Infomaniak kDrive")}
                     </Button>
                     <p className="text-xs text-muted-foreground px-1">
-                      kDrive sync works in the Android, iOS and Windows apps. kDrive doesn't accept connections from a browser.
+                      {t("kDrive sync works in the Android, iOS and Windows apps. kDrive doesn't accept connections from a browser.")}
                     </p>
                   </div>
                 )}
@@ -315,10 +316,10 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
               <div className="flex flex-col gap-4 py-2 border rounded-md p-4 bg-muted/50">
                 <div className="flex items-center gap-2">
                   <AlertCircle className="h-5 w-5 text-warning" />
-                  <h3 className="font-semibold text-lg text-text-primary">Enter your PIN to sync</h3>
+                  <h3 className="font-semibold text-lg text-text-primary">{t("Enter your PIN to sync")}</h3>
                 </div>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  Your notes are encrypted, and the key stored in {activeService.name} has changed since this device last checked it. Enter this device's encryption PIN to keep syncing.
+                  {t("Your notes are encrypted, and the key stored in {service} has changed since this device last checked it. Enter this device's encryption PIN to keep syncing.", { service: activeService.name })}
                 </p>
                 <input
                   type="password"
@@ -327,17 +328,17 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
                   value={providedPin}
                   onChange={e => setProvidedPin(e.target.value)}
                   onKeyDown={e => { if (e.key === "Enter" && providedPin) syncWithOwnPin(); }}
-                  placeholder="Encryption PIN"
+                  placeholder={t("Encryption PIN")}
                   className="border rounded px-2 py-1 bg-background text-sm"
                   autoFocus
                 />
                 <div className="flex flex-col gap-3 mt-2">
                   <Button onClick={syncWithOwnPin} disabled={isAnySyncing || !providedPin}>
                     {isAnySyncing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Sync
+                    {t("Sync")}
                   </Button>
                   <Button variant="ghost" onClick={() => setConflictData(null)} disabled={isAnySyncing}>
-                    Cancel
+                    {t("Cancel")}
                   </Button>
                 </div>
               </div>
@@ -345,14 +346,14 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
               <div className="flex flex-col gap-4 py-2 border rounded-md p-4 bg-muted/50">
                 <div className="flex items-center gap-2">
                   <AlertCircle className="h-5 w-5 text-warning" />
-                  <h3 className="font-semibold text-lg text-text-primary">Encryption was turned off on another device</h3>
+                  <h3 className="font-semibold text-lg text-text-primary">{t("Encryption was turned off on another device")}</h3>
                 </div>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  The copy in {activeService.name} is no longer protected by a PIN. Encryption applies to all your synced devices together, so choose one setting for all of them:
+                  {t("The copy in {service} is no longer protected by a PIN. Encryption applies to all your synced devices together, so choose one setting for all of them:", { service: activeService.name })}
                 </p>
                 <ul className="text-sm text-muted-foreground list-disc pl-5 space-y-1">
-                  <li><strong>Turn off here too:</strong> this device stops using a PIN, like the other one.</li>
-                  <li><strong>Turn back on for all devices:</strong> the cloud copy is protected with this device's PIN again. Your other devices will ask for it on their next sync.</li>
+                  <li><strong>{t("Turn off here too:")}</strong> {t("this device stops using a PIN, like the other one.")}</li>
+                  <li><strong>{t("Turn back on for all devices:")}</strong> {t("the cloud copy is protected with this device's PIN again. Your other devices will ask for it on their next sync.")}</li>
                 </ul>
                 {!getSessionPin() && (
                   <input
@@ -361,7 +362,7 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
                     pattern="[0-9]*"
                     value={providedPin}
                     onChange={e => setProvidedPin(e.target.value)}
-                    placeholder="This device's encryption PIN"
+                    placeholder={t("This device's encryption PIN")}
                     className="border rounded px-2 py-1 bg-background text-sm"
                     autoFocus
                   />
@@ -369,14 +370,14 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
                 <div className="flex flex-col gap-3 mt-2">
                   <Button variant="outline" onClick={turnEncryptionOffHere} disabled={isAnySyncing}>
                     {isAnySyncing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Turn Off Encryption Here Too
+                    {t("Turn Off Encryption Here Too")}
                   </Button>
                   <Button onClick={reEnableForAllDevices} disabled={isAnySyncing}>
                     {isAnySyncing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Turn Encryption Back On for All Devices
+                    {t("Turn Encryption Back On for All Devices")}
                   </Button>
                   <Button variant="ghost" onClick={() => setConflictData(null)} disabled={isAnySyncing}>
-                    Cancel
+                    {t("Cancel")}
                   </Button>
                 </div>
               </div>
@@ -384,27 +385,28 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
               <div className="flex flex-col gap-4 py-2 border rounded-md p-4 bg-muted/50">
                 <div className="flex items-center gap-2 text-destructive">
                   <AlertCircle className="h-5 w-5" />
-                  <h3 className="font-semibold text-lg text-text-primary">Sync Conflict Detected</h3>
+                  <h3 className="font-semibold text-lg text-text-primary">{t("Sync Conflict Detected")}</h3>
                 </div>
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  Cloud data was found. Which version would you like to keep?
-                  Choosing <strong>Cloud</strong> will replace your local notes with the cloud backup.
-                  Choosing <strong>Local</strong> will overwrite the cloud with your device's notes.
+                  <Trans
+                    text="Cloud data was found. Which version would you like to keep? Choosing <strong>Cloud</strong> will replace your local notes with the cloud backup. Choosing <strong>Local</strong> will overwrite the cloud with your device's notes."
+                    tags={{ strong: (text) => <strong>{text}</strong> }}
+                  />
                   {localNotesCount !== null && (
                     <span className="block mt-2 font-semibold">
-                      Local notes: {localNotesCount}
+                      {t("Local notes: {count}", { count: localNotesCount })}
                     </span>
                   )}
                 </p>
-                <p className="text-sm font-medium text-text-primary">How would you like to resolve this?</p>
+                <p className="text-sm font-medium text-text-primary">{t("How would you like to resolve this?")}</p>
                 
                 {conflictData.reason === "key_mismatch" && (
                   <div className="flex flex-col gap-2 mt-2 p-3 bg-warning/10 border border-warning/50 rounded-md">
-                    <Label className="text-warning">🔐 Cloud notes are encrypted</Label>
+                    <Label className="text-warning">{t("🔐 Cloud notes are encrypted")}</Label>
                     <p className="text-xs text-warning/90 mb-1">
                       {isEncryptionEnabled()
-                        ? "Enter the encryption PIN from your other device to decrypt and restore your notes."
-                        : "These notes are protected by a PIN set on another device. Enter that PIN to keep syncing. This turns encryption on here too, with the same PIN. To keep this device without a PIN, disconnect sync here instead."}
+                        ? t("Enter the encryption PIN from your other device to decrypt and restore your notes.")
+                        : t("These notes are protected by a PIN set on another device. Enter that PIN to keep syncing. This turns encryption on here too, with the same PIN. To keep this device without a PIN, disconnect sync here instead.")}
                     </p>
                     <input 
                       type="password" 
@@ -412,7 +414,7 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
                       pattern="[0-9]*"
                       value={providedPin}
                       onChange={e => setProvidedPin(e.target.value)}
-                      placeholder="Enter your PIN"
+                      placeholder={t("Enter your PIN")}
                       className="border rounded px-2 py-1 bg-background text-sm"
                       autoFocus
                     />
@@ -426,7 +428,7 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
                     disabled={isAnySyncing}
                   >
                      {isAnySyncing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Merge Both Together (Keep All Notes)
+                    {t("Merge Both Together (Keep All Notes)")}
                   </Button>
                   <Button 
                     variant="destructive" 
@@ -434,7 +436,7 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
                     disabled={isAnySyncing}
                   >
                      {isAnySyncing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Keep Cloud Data (Deletes Local Notes)
+                    {t("Keep Cloud Data (Deletes Local Notes)")}
                   </Button>
                   <Button 
                     variant="outline" 
@@ -443,28 +445,28 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
                     disabled={isAnySyncing || !localNotesCount}
                   >
                      {isAnySyncing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Keep Local Data (Overwrites Cloud)
+                    {t("Keep Local Data (Overwrites Cloud)")}
                   </Button>
                   <Button 
                     variant="ghost" 
                     onClick={() => setConflictData(null)}
                     disabled={isAnySyncing}
                   >
-                    Cancel
+                    {t("Cancel")}
                   </Button>
                 </div>
               </div>
             ) : (
               <div className="flex flex-col gap-3 border rounded-md p-4 bg-muted/50 text-text-primary">
                 <div className="flex flex-col gap-1">
-                  <span className="text-sm font-medium">Connected to {activeService.name}</span>
-                  <span className="text-sm break-all">{activeService.userEmail || "Connected"}</span>
+                  <span className="text-sm font-medium">{t("Connected to {service}", { service: activeService.name })}</span>
+                  <span className="text-sm break-all">{activeService.userEmail || t("Connected")}</span>
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <span className="text-sm font-medium">Last Synced</span>
+                  <span className="text-sm font-medium">{t("Last Synced")}</span>
                   <span className="text-sm text-text-primary">
-                    {activeService.lastSynced || "Never"}
+                    {activeService.lastSynced || t("Never")}
                   </span>
                 </div>
 
@@ -483,7 +485,7 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
                     ) : justSynced ? (
                       <Check className="mr-2 h-4 w-4" />
                     ) : null}
-                    {activeService.isSyncing ? "Syncing..." : justSynced ? "Synced" : "Sync Now"}
+                    {activeService.isSyncing ? t("Syncing...") : justSynced ? t("Synced") : t("Sync Now")}
                   </Button>
                   <Button
                     variant="outline"
@@ -491,7 +493,7 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
                     onClick={activeService.disconnect}
                     disabled={isAnySyncing}
                   >
-                    Disconnect
+                    {t("Disconnect")}
                   </Button>
                 </div>
               </div>

@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Info, Loader2 } from "lucide-react";
 import { readWebDavFormDefaults } from "@/lib/webdav";
 import type { WebDavConnectInput } from "@/hooks/use-webdav";
+import { t } from "@/lib/i18n";
+import Trans from "@/components/Trans";
 
 interface WebDavConnectFormProps {
   onConnect: (input: WebDavConnectInput) => Promise<void>;
@@ -52,7 +54,7 @@ const WebDavConnectForm: React.FC<WebDavConnectFormProps> = ({ onConnect, onCanc
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3 border rounded-md p-4 bg-muted/50">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="webdav-url">WebDAV address</Label>
+        <Label htmlFor="webdav-url">{t("WebDAV address")}</Label>
         <Input
           id="webdav-url"
           type="url"
@@ -66,11 +68,11 @@ const WebDavConnectForm: React.FC<WebDavConnectFormProps> = ({ onConnect, onCanc
           autoFocus={firstEmpty === "url"}
         />
         <p className="text-xs text-muted-foreground">
-          In Nextcloud, it's under Files → Files settings (bottom left) → WebDAV.
+          {t("In Nextcloud, it's under Files → Files settings (bottom left) → WebDAV.")}
         </p>
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="webdav-folder">Folder</Label>
+        <Label htmlFor="webdav-folder">{t("Folder")}</Label>
         <Input
           id="webdav-folder"
           autoCapitalize="off"
@@ -79,11 +81,11 @@ const WebDavConnectForm: React.FC<WebDavConnectFormProps> = ({ onConnect, onCanc
           onChange={(e) => setFolder(e.target.value)}
         />
         <p className="text-xs text-muted-foreground">
-          Created if it doesn't exist. Open Keep keeps its two files in it.
+          {t("Created if it doesn't exist. Open Keep keeps its two files in it.")}
         </p>
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="webdav-username">Username</Label>
+        <Label htmlFor="webdav-username">{t("Username")}</Label>
         <Input
           id="webdav-username"
           autoFocus={firstEmpty === "username"}
@@ -95,7 +97,7 @@ const WebDavConnectForm: React.FC<WebDavConnectFormProps> = ({ onConnect, onCanc
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="webdav-password">App password</Label>
+        <Label htmlFor="webdav-password">{t("App password")}</Label>
         <Input
           id="webdav-password"
           type="password"
@@ -105,7 +107,7 @@ const WebDavConnectForm: React.FC<WebDavConnectFormProps> = ({ onConnect, onCanc
           autoFocus={firstEmpty === "password"}
         />
         <p className="text-xs text-muted-foreground">
-          Use an app password from your server's security settings rather than your main password. It's stored on this device.
+          {t("Use an app password from your server's security settings rather than your main password. It's stored on this device.")}
         </p>
       </div>
       {showBrowserNote && (
@@ -113,34 +115,38 @@ const WebDavConnectForm: React.FC<WebDavConnectFormProps> = ({ onConnect, onCanc
           <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="min-w-0 space-y-2">
             <p>
-              In a browser, your server has to allow Open Keep to connect. Browsers block a website from
-              talking to another site's server unless that server allows it (CORS), and Nextcloud doesn't
-              by default.
+              {t("In a browser, your server has to allow Open Keep to connect. Browsers block a website from talking to another site's server unless that server allows it (CORS), and Nextcloud doesn't by default.")}
             </p>
             <p>
-              On Nextcloud, an admin can install the{" "}
-              <a
-                href="https://apps.nextcloud.com/apps/webapppassword"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-brand underline"
-              >
-                WebAppPassword
-              </a>{" "}
-              app and add <span className="break-words font-medium">{window.location.origin}</span> to its
-              allowed origins for WebDAV/CalDAV.
+              <Trans
+                text="On Nextcloud, an admin can install the <link>WebAppPassword</link> app and add <origin>{origin}</origin> to its allowed origins for WebDAV/CalDAV."
+                values={{ origin: window.location.origin }}
+                tags={{
+                  link: (text) => (
+                    <a
+                      href="https://apps.nextcloud.com/apps/webapppassword"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-brand underline"
+                    >
+                      {text}
+                    </a>
+                  ),
+                  origin: (text) => <span className="break-words font-medium">{text}</span>,
+                }}
+              />
             </p>
-            <p>The Android, iOS and Windows apps don't have this limit.</p>
+            <p>{t("The Android, iOS and Windows apps don't have this limit.")}</p>
           </div>
         </div>
       )}
       <div className="flex flex-col gap-2 mt-1">
         <Button type="submit" disabled={busy || !serverUrl.trim() || !username.trim() || !password}>
           {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Connect
+          {t("Connect")}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
-          Cancel
+          {t("Cancel")}
         </Button>
       </div>
     </form>

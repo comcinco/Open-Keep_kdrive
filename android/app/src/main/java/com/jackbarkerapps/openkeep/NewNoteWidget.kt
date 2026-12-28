@@ -37,13 +37,14 @@ class NewNoteWidget : GlanceAppWidgetReceiver() {
 class NewNoteGlanceWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
-            WidgetContent(context, WidgetPalette(context, WidgetOptions.observe(context).theme))
+            val options = WidgetOptions.observe(context)
+            WidgetContent(options.localized(context), WidgetPalette(context, options.theme))
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
         provideContent {
-            WidgetContent(context, WidgetPalette(context, WidgetOptions.THEME_SYSTEM))
+            WidgetContent(WidgetOptions.load(context).localized(context), WidgetPalette(context, WidgetOptions.THEME_SYSTEM))
         }
     }
 
@@ -83,11 +84,11 @@ class NewNoteGlanceWidget : GlanceAppWidget() {
                 palette.Icon(
                     drawable = R.drawable.ic_widget_plus,
                     colorId = R.color.widget_icon,
-                    contentDescription = "New text note",
+                    contentDescription = context.getString(R.string.widget_new_text_note_label),
                     modifier = GlanceModifier.size(32.dp)
                 )
                 Text(
-                    text = "New Note",
+                    text = context.getString(R.string.widget_new_note),
                     style = TextStyle(
                         fontSize = 11.sp,
                         color = palette.color(R.color.widget_label),
@@ -118,11 +119,11 @@ class NewNoteGlanceWidget : GlanceAppWidget() {
                 palette.Icon(
                     drawable = R.drawable.ic_widget_checkbox,
                     colorId = R.color.widget_icon,
-                    contentDescription = "New list note",
+                    contentDescription = context.getString(R.string.widget_new_list_note_label),
                     modifier = GlanceModifier.size(32.dp)
                 )
                 Text(
-                    text = "New List",
+                    text = context.getString(R.string.widget_new_list),
                     style = TextStyle(
                         fontSize = 11.sp,
                         color = palette.color(R.color.widget_label),

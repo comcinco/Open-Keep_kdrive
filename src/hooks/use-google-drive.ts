@@ -18,6 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { showSuccess, showError } from "@/utils/toast";
 import { isGoogleDriveSyncAvailable } from "@/lib/build-flavor";
 import { isDesktopApp } from "@/lib/platform";
+import { t } from "@/lib/i18n";
 
 export { isGoogleDriveAuthBusy, isGoogleDriveScopeBlocked } from "@/lib/google-drive-auth-state";
 
@@ -63,6 +64,9 @@ export class GoogleTokenServiceUnavailable extends Error {
         this.name = "GoogleTokenServiceUnavailable";
     }
 }
+
+/** Signed in, but without access to Drive. The message is shown to the user as is. */
+class GoogleDrivePermissionError extends Error {}
 
 const requestGoogleTokens = async (
     payload: { code: string; redirectUri?: string } | { refreshToken: string }
@@ -133,8 +137,8 @@ const persistTokenResponse = (tokens: GoogleTokenEndpointSuccess): string => {
     if (!grantedScopes.includes("auth/drive.file")) {
         blockGoogleDriveScopeAuth();
         setAccessToken("");
-        throw new Error(
-            "Google Drive permission was not granted. Disconnect Google Drive in Settings, then reconnect and allow Drive access."
+        throw new GoogleDrivePermissionError(
+            t("Google Drive permission was not granted. Disconnect Google Drive in Settings, then reconnect and allow Drive access.")
         );
     }
 
@@ -186,7 +190,7 @@ const initNativeGoogleAuth = async () => {
         // single place that needs to refuse before SocialLogin.initialize()
         // ever runs and constructs a GoogleProvider.
         throw new Error(
-            "Google Drive sync isn't available in this build. Get the full build from Google Play or GitHub for Google Drive sync."
+            t("Google Drive sync isn't available in this build. Get the full build from Google Play or GitHub for Google Drive sync.")
         );
     }
     await SocialLogin.initialize({
@@ -207,9 +211,9 @@ const nativeSignInErrorMessage = (error: unknown): string => {
     const code = (error as { code?: unknown } | null)?.code;
     const message = error instanceof Error ? error.message : "";
     if (code === NO_GOOGLE_ACCOUNT_CODE || /no credentials available/i.test(message)) {
-        return "No Google account found. Add one in your phone's Settings > Accounts, update Google Play services, then try again.";
+        return t("No Google account found. Add one in your phone's Settings > Accounts, update Google Play services, then try again.");
     }
-    return message || "Google Sign-In Failed";
+    return message || t("Google Sign-In Failed");
 };
 
 /**
@@ -262,8 +266,8 @@ const NATIVE_SIGN_IN_REQUIRED = "Google Drive sign-in required";
 const nativeGoogleEnsureDriveToken = async (isExplicitLogin = false): Promise<string> => {
     return runGoogleDriveTokenEnsure(async () => {
         if (isGoogleDriveScopeBlocked()) {
-            throw new Error(
-                "Google Drive permission was not granted. Disconnect and reconnect Google Drive in Settings."
+            throw new GoogleDrivePermissionError(
+                t("Google Drive permission was not granted. Disconnect and reconnect Google Drive in Settings.")
             );
         }
 
@@ -385,14 +389,14 @@ export const useGoogleDrive = () => {
             setUserEmail(userInfo.email);
             localStorage.setItem("google-user-email", userInfo.email);
 
-            showSuccess(`Connected to Google Drive as ${userInfo.email}`);
+            showSuccess(t("Connected to Google Drive as {email}", { email: userInfo.email }));
             const result = await doInternalSync();
             if (result && result.status === "conflict" && 'cloudPayload' in result) {
                 window.dispatchEvent(new CustomEvent("open-sync-conflict", { detail: { service: "google", payload: result.cloudPayload, reason: result.reason } }));
             }
         } catch (error) {
             console.error("Login setup failed:", error);
-            showError("Failed to connect to Google Drive.");
+            showError(t("Failed to connect to Google Drive."));
         }
     };
 
@@ -400,7 +404,7 @@ export const useGoogleDrive = () => {
     const desktopLogin = async () => {
         try {
             const { signInWithGoogleOnDesktop } = await import("@/lib/google-desktop-auth");
-            showSuccess("Continue signing in to Google in your browser.");
+            showSuccess(t("Continue signing in to Google in your browser."));
             const { code, redirectUri } = await signInWithGoogleOnDesktop(
                 GOOGLE_WEB_CLIENT_ID,
                 ["openid", ...GOOGLE_DRIVE_SCOPES],
@@ -409,7 +413,7 @@ export const useGoogleDrive = () => {
             await finishCodeLogin(code, redirectUri);
         } catch (error) {
             console.error("Desktop Google sign-in failed:", error);
-            showError((error as Error)?.message || "Google Sign-In Failed");
+            showError((error as Error)?.message || t("Google Sign-In Failed"));
         }
     };
 
@@ -417,19 +421,19 @@ export const useGoogleDrive = () => {
         onSuccess: async (tokenResponse: Pick<CodeResponse, "code">) => {
             if (!tokenResponse.code) {
                 console.error("Login setup failed: no authorization code received from Google");
-                showError("Failed to connect to Google Drive.");
+                showError(t("Failed to connect to Google Drive."));
                 return;
             }
             await finishCodeLogin(tokenResponse.code, window.location.origin);
         },
         onError: (error) => {
             console.error("Login Failed:", error);
-            showError("Google Sign-In Failed");
+            showError(t("Google Sign-In Failed"));
         },
         onNonOAuthError: (error) => {
             console.error("Non-OAuth Login Error:", error);
             // This often happens if the client ID is missing or script failed to load
-            showError("Google Sign-In Error (Non-OAuth)");
+            showError(t("Google Sign-In Error (Non-OAuth)"));
         },
         scope: "https://www.googleapis.com/auth/drive.file",
         flow: 'auth-code',
@@ -449,9 +453,9 @@ export const useGoogleDrive = () => {
                 const email = localStorage.getItem("google-user-email");
                 if (email) {
                     setUserEmail(email);
-                    showSuccess(`Connected to Google Drive as ${email}`);
+                    showSuccess(t("Connected to Google Drive as {email}", { email }));
                 } else {
-                    showSuccess("Connected to Google Drive");
+                    showSuccess(t("Connected to Google Drive"));
                 }
                 return await doInternalSync();
             } catch (error) {
@@ -466,9 +470,9 @@ export const useGoogleDrive = () => {
                     const email = localStorage.getItem("google-user-email");
                     if (email) {
                         setUserEmail(email);
-                        showSuccess(`Connected to Google Drive as ${email}`);
+                        showSuccess(t("Connected to Google Drive as {email}", { email }));
                     } else {
-                        showSuccess("Connected to Google Drive");
+                        showSuccess(t("Connected to Google Drive"));
                     }
                     return await doInternalSync();
                 }
@@ -485,9 +489,9 @@ export const useGoogleDrive = () => {
             provider: "google-drive",
             label: "Google Drive",
             lastSyncedKey: "last-synced-time",
-            successMessage: "Notes synced successfully!",
-            failureMessage: "Sync failed. Please reconnect Google Drive.",
-            permissionMessage: "Google Drive permission was not granted. Disconnect Google Drive in Settings, then reconnect and allow Drive access.",
+            successMessage: t("Notes synced successfully!"),
+            failureMessage: t("Sync failed. Please reconnect Google Drive."),
+            permissionMessage: t("Google Drive permission was not granted. Disconnect Google Drive in Settings, then reconnect and allow Drive access."),
             prepare: async () => {
                 await initGoogleDrive();
                 if (Capacitor.isNativePlatform()) {
@@ -506,7 +510,7 @@ export const useGoogleDrive = () => {
             classifyError: (error) => {
                 const message = (error as Error)?.message || "";
                 // Checked first: isGoogleDriveAuthError also matches scope failures.
-                if (message.includes("Google Drive permission was not granted") || isGoogleDriveScopeError(error)) return "permission";
+                if (error instanceof GoogleDrivePermissionError || isGoogleDriveScopeError(error)) return "permission";
                 if (message === "Web auth required" || message === NATIVE_SIGN_IN_REQUIRED || isGoogleDriveAuthError(error)) return "auth";
                 return null;
             },
@@ -514,9 +518,9 @@ export const useGoogleDrive = () => {
                 if (!isSilent && !Capacitor.isNativePlatform()) {
                     if (isDesktopApp()) void desktopLogin();
                     else webLogin();
-                    return { status: "error", message: "Re-authenticating..." };
+                    return { status: "error", message: t("Re-authenticating...") };
                 }
-                if (!isSilent) showError("Google Drive session expired. Please reconnect.");
+                if (!isSilent) showError(t("Google Drive session expired. Please reconnect."));
                 return { status: "error", message: "Auth required" };
             },
             onSynced: setLastSynced,
@@ -546,7 +550,7 @@ export const useGoogleDrive = () => {
         setAccessToken("");
         clearGoogleDriveScopeBlock();
         window.dispatchEvent(new Event("google-user-updated"));
-        showSuccess("Disconnected from Google Drive.");
+        showSuccess(t("Disconnected from Google Drive."));
     };
 
     const [isTokenExpired, setIsTokenExpired] = useState<boolean>(false);

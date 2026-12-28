@@ -6,11 +6,14 @@ import { ArrowLeft, FileText, Shield } from "lucide-react";
 import { useBackToClose } from "@/hooks/use-back-to-close";
 import { LEGAL_DOCS, type LegalDocId } from "@/lib/legal";
 import LegalDocument from "./LegalDocument";
+import { t } from "@/lib/i18n";
 
 /** A Settings button that opens the privacy policy or terms of use in the app, readable offline. */
 const LegalDialog: React.FC<{ docId: LegalDocId }> = ({ docId }) => {
   const [isOpen, setIsOpen] = useState(false);
   const doc = LEGAL_DOCS[docId];
+  // The documents themselves are only in English.
+  const title = docId === "privacy" ? t("Privacy Policy") : t("Terms of Use");
   const Icon = docId === "privacy" ? Shield : FileText;
 
   useBackToClose(`legal-${docId}`, isOpen, () => setIsOpen(false));
@@ -19,7 +22,7 @@ const LegalDialog: React.FC<{ docId: LegalDocId }> = ({ docId }) => {
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
         <Button variant="outline" className="w-full justify-start">
-          <Icon className="h-4 w-4 mr-2" /> {doc.title}
+          <Icon className="h-4 w-4 mr-2" /> {title}
         </Button>
       </DialogTrigger>
       <DialogContent
@@ -30,9 +33,9 @@ const LegalDialog: React.FC<{ docId: LegalDocId }> = ({ docId }) => {
           <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-left px-6 pt-[max(var(--safe-area-inset-top,env(safe-area-inset-top,0px)),1.5rem)] pb-4 border-b">
             <Button variant="ghost" size="icon" onClick={() => setIsOpen(false)} className="touch-target shrink-0 mt-0 h-8 w-8">
               <ArrowLeft className="h-5 w-5 text-secondary" />
-              <span className="sr-only">Back</span>
+              <span className="sr-only">{t("Back")}</span>
             </Button>
-            <DialogTitle>{doc.title}</DialogTitle>
+            <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
           <div className="flex-1 overflow-y-auto px-6 py-4">
             <LegalDocument doc={doc} showTitle={false} />

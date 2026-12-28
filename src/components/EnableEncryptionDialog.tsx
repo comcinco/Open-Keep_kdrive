@@ -16,6 +16,7 @@ import { enableEncryption } from "@/lib/encryption-pin";
 import { validateNewPin } from "@/lib/pin";
 import { useBackToClose } from "@/hooks/use-back-to-close";
 import { hasNativeStorage } from "@/lib/platform";
+import { t } from "@/lib/i18n";
 
 // On web, notes in this browser's storage are not encrypted at rest (C1-21):
 // encryption covers cloud copies and images only. Android, iOS and desktop store notes in SQLCipher.
@@ -55,11 +56,11 @@ const EnableEncryptionDialog: React.FC<EnableEncryptionDialogProps> = ({ isOpen,
         try {
             // Re-key from the transparent empty PIN to the new PIN
             await enableEncryption(newPin);
-            showSuccess("Encryption enabled successfully");
+            showSuccess(t("Encryption enabled successfully"));
             setIsSuccessView(true);
         } catch (error) {
             console.error(error);
-            showError("Failed to enable encryption. Please try again.");
+            showError(t("Failed to enable encryption. Please try again."));
         } finally {
             setIsLoading(false);
         }
@@ -75,10 +76,10 @@ const EnableEncryptionDialog: React.FC<EnableEncryptionDialogProps> = ({ isOpen,
                     {!isSuccessView && (
                         <Button variant="ghost" size="icon" onClick={onClose} className="touch-target shrink-0 mt-0 h-8 w-8">
                             <ArrowLeft className="h-5 w-5 text-secondary" />
-                            <span className="sr-only">Back</span>
+                            <span className="sr-only">{t("Back")}</span>
                         </Button>
                     )}
-                    <DialogTitle>{isSuccessView ? "Encryption Enabled" : "Enable Encryption"}</DialogTitle>
+                    <DialogTitle>{isSuccessView ? t("Encryption Enabled") : t("Enable Encryption")}</DialogTitle>
                 </DialogHeader>
 
                 {isSuccessView ? (
@@ -88,17 +89,17 @@ const EnableEncryptionDialog: React.FC<EnableEncryptionDialogProps> = ({ isOpen,
                         </div>
                         <p className="text-sm">
                             {isNative
-                                ? "Your notes on this device and in the cloud are now encrypted."
-                                : "Your cloud notes and images are now encrypted. Notes stored in this browser are not encrypted."}
+                                ? t("Your notes on this device and in the cloud are now encrypted.")
+                                : t("Your cloud notes and images are now encrypted. Notes stored in this browser are not encrypted.")}
                         </p>
                         <div className="bg-muted p-4 rounded-md">
                             <p className="font-semibold text-lg tracking-widest">{newPin}</p>
                         </div>
                         <p className="text-sm font-medium text-destructive">
-                            Please write this PIN down and keep it safe. It is your only recovery key if you are logged out or reinstall the app.
+                            {t("Please write this PIN down and keep it safe. It is your only recovery key if you are logged out or reinstall the app.")}
                         </p>
                         <Button onClick={onClose} className="w-full mt-2">
-                            I have saved my PIN
+                            {t("I have saved my PIN")}
                         </Button>
                     </div>
                 ) : (
@@ -110,15 +111,15 @@ const EnableEncryptionDialog: React.FC<EnableEncryptionDialogProps> = ({ isOpen,
                                 </div>
                                 <DialogDescription className="text-sm">
                                     {isNative
-                                        ? "Choose a 4-6 digit PIN to encrypt your notes on this device and in the cloud."
-                                        : "Choose a 4-6 digit PIN to encrypt your cloud notes and images. Notes stored in this browser stay unencrypted."}
+                                        ? t("Choose a 4-6 digit PIN to encrypt your notes on this device and in the cloud.")
+                                        : t("Choose a 4-6 digit PIN to encrypt your cloud notes and images. Notes stored in this browser stay unencrypted.")}
                                     <br />
-                                    <span className="text-destructive font-medium">Warning: If you lose this PIN, your cloud notes cannot be recovered.</span>
+                                    <span className="text-destructive font-medium">{t("Warning: If you lose this PIN, your cloud notes cannot be recovered.")}</span>
                                 </DialogDescription>
                             </div>
 
                             <div className="flex flex-col gap-2">
-                                <Label htmlFor="new-pin">Enter PIN</Label>
+                                <Label htmlFor="new-pin">{t("Enter PIN")}</Label>
                                 <Input
                                     id="new-pin"
                                     type="password"
@@ -126,14 +127,14 @@ const EnableEncryptionDialog: React.FC<EnableEncryptionDialogProps> = ({ isOpen,
                                     pattern="[0-9]*"
                                     value={newPin}
                                     onChange={(e) => setNewPin(e.target.value)}
-                                    placeholder="4-6 digits"
+                                    placeholder={t("4-6 digits")}
                                     disabled={isLoading}
                                     maxLength={6}
                                 />
                             </div>
 
                             <div className="flex flex-col gap-2">
-                                <Label htmlFor="confirm-pin">Confirm PIN</Label>
+                                <Label htmlFor="confirm-pin">{t("Confirm PIN")}</Label>
                                 <Input
                                     id="confirm-pin"
                                     type="password"
@@ -146,7 +147,7 @@ const EnableEncryptionDialog: React.FC<EnableEncryptionDialogProps> = ({ isOpen,
                                             handleEnable();
                                         }
                                     }}
-                                    placeholder="Retype PIN"
+                                    placeholder={t("Retype PIN")}
                                     disabled={isLoading}
                                     maxLength={6}
                                 />
@@ -154,7 +155,7 @@ const EnableEncryptionDialog: React.FC<EnableEncryptionDialogProps> = ({ isOpen,
                         </div>
                         <div className="flex flex-col items-center mt-2">
                             <Button onClick={handleEnable} disabled={isLoading || !newPin || !confirmPin} className="w-full">
-                                {isLoading ? "Enabling..." : "Enable Encryption"}
+                                {isLoading ? t("Enabling...") : t("Enable Encryption")}
                             </Button>
                         </div>
                     </>

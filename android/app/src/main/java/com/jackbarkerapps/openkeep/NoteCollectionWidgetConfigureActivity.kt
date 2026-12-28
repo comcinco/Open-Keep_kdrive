@@ -67,6 +67,11 @@ class NoteCollectionWidgetConfigureActivity : AppCompatActivity() {
     private var allNotesOptionId: Int = android.view.View.NO_ID
     private val scope = CoroutineScope(Dispatchers.Main)
 
+    // This screen's text in the app's language, not the phone's.
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(WidgetOptions.load(newBase).localized(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -112,7 +117,7 @@ class NoteCollectionWidgetConfigureActivity : AppCompatActivity() {
 
         // Title
         val title = TextView(this)
-        title.text = "Choose notes to display"
+        title.text = getString(R.string.widget_config_choose_notes)
         title.textSize = 22f
         title.typeface = mediumTypeface
         title.setTextColor(color(R.color.widget_heading))
@@ -121,7 +126,7 @@ class NoteCollectionWidgetConfigureActivity : AppCompatActivity() {
 
         // Subtitle
         val subtitle = TextView(this)
-        subtitle.text = "Select a filter for this widget:"
+        subtitle.text = getString(R.string.widget_config_select_filter)
         subtitle.textSize = 14f
         subtitle.setTextColor(color(R.color.widget_text_secondary))
         subtitle.setPadding(0, 0, 0, dp(16))
@@ -157,15 +162,15 @@ class NoteCollectionWidgetConfigureActivity : AppCompatActivity() {
         radioGroup.setPadding(dp(8), dp(4), dp(12), dp(4))
 
         // Add "All Notes" option
-        allNotesOptionId = addRadioOption(FilterPrefs.FILTER_ALL, "All Notes", "Show all non-archived notes")
+        allNotesOptionId = addRadioOption(FilterPrefs.FILTER_ALL, getString(R.string.widget_all_notes), getString(R.string.widget_config_all_description))
         // Add "Pinned Notes" option
-        addRadioOption(FilterPrefs.FILTER_PINNED, "Pinned Notes", "Show only pinned notes")
+        addRadioOption(FilterPrefs.FILTER_PINNED, getString(R.string.widget_pinned_notes), getString(R.string.widget_config_pinned_description))
 
         contentLayout.addView(radioGroup)
 
         // Save button: a pill in the colour of the app's + button
         saveButton = Button(this)
-        saveButton.text = "Save"
+        saveButton.text = getString(R.string.widget_config_save)
         saveButton.isAllCaps = false
         saveButton.textSize = 16f
         saveButton.typeface = mediumTypeface
@@ -224,9 +229,9 @@ class NoteCollectionWidgetConfigureActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load labels", e)
                 errorText.text = if (e is IllegalStateException) {
-                    "Open the Open Keep app once to unlock your notes, then add this widget again to filter by label."
+                    getString(R.string.widget_config_unlock_for_labels)
                 } else {
-                    "Could not load labels: ${e.message}"
+                    getString(R.string.widget_config_labels_failed, e.message)
                 }
                 errorText.visibility = android.view.View.VISIBLE
                 // Still allow selection of All/Pinned
@@ -281,7 +286,7 @@ class NoteCollectionWidgetConfigureActivity : AppCompatActivity() {
             radioGroup.addView(separator)
 
             val labelHeader = TextView(this)
-            labelHeader.text = "By Label"
+            labelHeader.text = getString(R.string.widget_config_by_label)
             labelHeader.textSize = 14f
             labelHeader.setTextColor(color(R.color.widget_text_secondary))
             labelHeader.typeface = mediumTypeface

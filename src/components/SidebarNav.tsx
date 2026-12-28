@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Lightbulb, Tag, Archive, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 interface SidebarNavProps {
   uniqueTags: string[];
@@ -65,12 +66,12 @@ const SidebarNav: React.FC<SidebarNavProps> = ({ uniqueTags, onClose, onEditLabe
         collapsed && "[scrollbar-width:none] group-hover/sidebar:[scrollbar-width:thin]"
       )}
     >
-      {navItem("/", <Lightbulb />, "Notes", !selectedTag)}
+      {navItem("/", <Lightbulb />, t("Notes"), !selectedTag)}
 
       <div className="pt-4 flex flex-col gap-1">
         {uniqueTags.length === 0 && (
           <p className={cn("text-sm text-muted-foreground px-4 whitespace-nowrap overflow-hidden", collapsed && "opacity-0 group-hover/sidebar:opacity-100 transition-opacity")}>
-            No labels yet.
+            {t("No labels yet.")}
           </p>
         )}
         {uniqueTags.map((tag) => (
@@ -92,18 +93,18 @@ const SidebarNav: React.FC<SidebarNavProps> = ({ uniqueTags, onClose, onEditLabe
             variant="ghost"
             className={cn(itemClass, "mt-1")}
             onClick={onEditLabels}
-            title={collapsed ? "Edit labels" : undefined}
-            aria-label={collapsed ? "Edit labels" : undefined}
+            title={collapsed ? t("Edit labels") : undefined}
+            aria-label={collapsed ? t("Edit labels") : undefined}
           >
             <Pencil />
-            <span className={labelClass}>Edit labels</span>
+            <span className={labelClass}>{t("Edit labels")}</span>
           </Button>
         )}
       </div>
 
       <div className="pt-4 mt-2 mb-2 flex flex-col gap-1">
-        {navItem("/?tag=archive", <Archive />, "Archive", selectedTag === "archive")}
-        {navItem("/?tag=bin", <Trash2 />, "Bin", selectedTag === "bin")}
+        {navItem("/?tag=archive", <Archive />, t("Archive"), selectedTag === "archive")}
+        {navItem("/?tag=bin", <Trash2 />, t("Bin"), selectedTag === "bin")}
       </div>
     </nav>
   );

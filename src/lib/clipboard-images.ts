@@ -9,6 +9,7 @@
 // copied it (ChatGPT, for one) hasn't shared it with us, the WebView throws an
 // error it doesn't catch and the whole app crashes (Sentry OPENKEEP-17).
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { msg } from "@/lib/i18n";
 
 interface ClipboardImagePlugin {
   read(): Promise<{ images: Array<{ data: string; mimeType: string }>; denied: boolean }>;
@@ -17,7 +18,7 @@ interface ClipboardImagePlugin {
 const ClipboardImage = registerPlugin<ClipboardImagePlugin>("ClipboardImage");
 
 export const PASTE_DENIED_MESSAGE =
-  "Couldn't paste that image. Save it to your device, then use Add image.";
+  msg("Couldn't paste that image. Save it to your device, then use Add image.");
 
 export interface PastedImages {
   files: File[];
