@@ -47,6 +47,9 @@ import { App as CapacitorApp } from "@capacitor/app";
 import { useWidgetDeepLink } from "@/hooks/use-widget-deep-link";
 import { subscribeSharedNote, takeSharedNote, type SharedNote } from "@/lib/share-intent";
 import { useMcpBridge } from "@/hooks/use-mcp-bridge";
+import { useSharedNotes } from "@/hooks/use-shared-notes";
+import { useSharedNoteLinks } from "@/lib/shared-notes/store";
+import type { ShareInvite } from "@/lib/shared-notes/invite";
 import { recordTagChange, recordTombstone } from "@/lib/tombstones";
 import { CLOUD_SYNC_REQUESTED_EVENT } from "@/lib/cloud-sync-state";
 import LaunchCard from "@/components/LaunchCard";
@@ -62,6 +65,7 @@ import { t, tn, takeReopenSettings } from "@/lib/i18n";
 const loadSettingsDialog = () => import("@/components/SettingsDialog");
 const SettingsDialog = lazy(loadSettingsDialog);
 const NoteEditor = lazy(() => import("@/components/NoteEditor"));
+const JoinSharedNoteDialog = lazy(() => import("@/components/JoinSharedNoteDialog"));
 const InlineNoteCreator = lazy(() =>
   import("@/components/InlineNoteCreator").then((m) => ({ default: m.InlineNoteCreator }))
 );
@@ -142,6 +146,8 @@ const Index = () => {
     // Widget deep link handling — pending URL is kept until clearAction().
         const { action: widgetAction, clearAction } = useWidgetDeepLink();
         const notesLoadedRef = useRef(false);
+        // An invitation to someone else's note, waiting for a yes or no.
+        const [shareInvite, setShareInvite] = useState<ShareInvite | null>(null);
 
         useEffect(() => {
           if (!widgetAction) return;
@@ -156,6 +162,13 @@ const Index = () => {
           if (widgetAction.type === "new-list") {
             // eslint-disable-next-line react-hooks/immutability -- widget-action effect runs after render, when the handler is declared; reordering would change effect order
             handleNewListNote();
+            clearAction();
+            return;
+          }
+
+          if (widgetAction.type === "join-note") {
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- takes an invitation link opened outside the app, once
+            setShareInvite(widgetAction.invite);
             clearAction();
             return;
           }
@@ -248,6 +261,17 @@ const Index = () => {
     }
   }, []);
 
+  // Notes shared with other people sync on their own (lib/shared-notes), with or
+  // without a cloud service. What they bring in still has to reach the cloud copy.
+  const triggerEditAutoSyncRef = useRef<() => void>(noop);
+  const { syncNow: syncSharedNow, syncSoon: syncSharedSoon } = useSharedNotes({
+    isReady: !isLoading,
+    settleWrites: () => Promise.allSettled([...pendingWritesRef.current]),
+    onChanged: () => triggerEditAutoSyncRef.current(),
+  });
+  const sharedNoteLinks = useSharedNoteLinks();
+  const sharedNoteIds = useMemo(() => new Set(sharedNoteLinks.map((link) => link.noteId)), [sharedNoteLinks]);
+
   // Resolves true if a sync was attempted, false if it was skipped.
   const performAutoSync = useCallback(async (): Promise<boolean> => {
     if (!activeService) return false;
@@ -261,12 +285,16 @@ const Index = () => {
     }
     console.log("Auto-sync: performAutoSync started for", activeService.name);
     try {
+      // Shared notes first: cloud sync keeps only the latest copy of a note, so mine
+      // should already hold the others' changes. Not for long, if that server is slow.
+      await Promise.race([syncSharedNow(), new Promise((resolve) => setTimeout(resolve, 5000))]);
       const syncResult = await activeService.sync(undefined, undefined, undefined, true);
       console.log("Auto-sync: result", syncResult);
       if (syncResult && syncResult.status === "success") {
         const loadedNotes = await loadNotes();
         setNotes(loadedNotes);
-        // Silently succeeded
+        // Another of my devices may have edited a shared note.
+        syncSharedSoon();
       } else if (syncResult && syncResult.status === "conflict") {
         window.dispatchEvent(new CustomEvent("open-sync-conflict", {
           detail: {
@@ -281,7 +309,7 @@ const Index = () => {
       console.error("Auto-sync failed", error);
     }
     return true;
-  }, [activeService]);
+  }, [activeService, syncSharedNow, syncSharedSoon]);
 
   const triggerEditAutoSync = useCallback(() => {
     if (!activeService) return;
@@ -294,6 +322,7 @@ const Index = () => {
       performAutoSync();
     }, 30000); // 30 seconds
   }, [activeService, performAutoSync]);
+  useEffect(() => { triggerEditAutoSyncRef.current = triggerEditAutoSync; }, [triggerEditAutoSync]);
 
   const handleExportAllNotes = async () => {
     // Binned notes are excluded, matching handleBulkExport (whose selection can
@@ -322,6 +351,7 @@ const Index = () => {
     try {
       const wasTrimmed = await localSaveNote(note);
       triggerEditAutoSync();
+      syncSharedSoon();
       return wasTrimmed;
     } catch (error) {
       console.error("Failed to save note:", error);
@@ -391,6 +421,8 @@ const Index = () => {
     // without awaiting, so the final save may still be writing. Uploading now
     // would miss it.
     await Promise.allSettled([...pendingWritesRef.current]);
+    // Also brings in changes that waited for the editor to close.
+    void syncSharedNow();
     if (!autoSyncTimerRef.current) return;
     clearTimeout(autoSyncTimerRef.current);
     autoSyncTimerRef.current = null;
@@ -1100,6 +1132,16 @@ const Index = () => {
     setIsEditorOpen(true);
   };
 
+  const handleJoinedNote = (note: Note) => {
+    setShareInvite(null);
+    setIsSettingsOpen(false);
+    containerTransform.reset();
+    setEditorMorph(false);
+    setEditingNote(note);
+    setShouldAutoFocus(false);
+    setIsEditorOpen(true);
+  };
+
   // Waits for the notes to load, so the save sees the real list.
   const [shareSignal, setShareSignal] = useState(0);
   useEffect(() => subscribeSharedNote(() => setShareSignal((n) => n + 1)), []);
@@ -1721,6 +1763,7 @@ const Index = () => {
                       isSelectionMode={isSelectionMode}
                       onSelect={handleSelectNote}
                       isExiting={exitingNoteIds.has(note.id)}
+                      isShared={sharedNoteIds.has(note.id)}
                     />
                   ))}
                   </SortableContext>
@@ -1762,6 +1805,7 @@ const Index = () => {
                       isSelectionMode={isSelectionMode}
                       onSelect={handleSelectNote}
                       isExiting={exitingNoteIds.has(note.id)}
+                      isShared={sharedNoteIds.has(note.id)}
                     />
                   ))}
                   </SortableContext>
@@ -1800,6 +1844,7 @@ const Index = () => {
                 isSelectionMode={isSelectionMode}
                 onSelect={handleSelectNote}
                 isExiting={exitingNoteIds.has(note.id)}
+                isShared={sharedNoteIds.has(note.id)}
               />
             ))}
             </SortableContext>
@@ -1820,6 +1865,7 @@ const Index = () => {
               onDelete={noop}
               onSelect={noop}
               isSelected={selectedNoteIds.has(draggedNote.id)}
+              isShared={sharedNoteIds.has(draggedNote.id)}
               isSelectionMode={isSelectionMode}
             />
           )}
@@ -1854,6 +1900,7 @@ const Index = () => {
         onClose={() => setIsSettingsOpen(false)}
         notes={notes}
         aiBridge={aiBridge}
+        onShareInvite={setShareInvite}
         onImportNotes={async (importedNotes) => {
           let anyTrimmed = false;
           setNotes((prev) => [...importedNotes, ...prev]);
@@ -1875,6 +1922,17 @@ const Index = () => {
         }}
       />
       </Suspense>
+      )}
+
+      {shareInvite && !isLoading && (
+        <Suspense fallback={null}>
+          <JoinSharedNoteDialog
+            key={shareInvite.shareId}
+            invite={shareInvite}
+            onClose={() => setShareInvite(null)}
+            onJoined={handleJoinedNote}
+          />
+        </Suspense>
       )}
 
       <EditLabels

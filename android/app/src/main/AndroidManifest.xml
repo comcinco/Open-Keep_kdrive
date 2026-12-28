@@ -32,6 +32,7 @@
                 <data android:scheme="openkeep" android:host="new-text" />
                 <data android:scheme="openkeep" android:host="new-list" />
                 <data android:scheme="openkeep" android:host="open-note" />
+                <data android:scheme="openkeep" android:host="join" />
             </intent-filter>
             <!-- Custom schemes can't be verified as App Links, so any app can send or
                  intercept these. OAuth relies on PKCE + a single-use state param

@@ -1,0 +1,23 @@
+{
+  "name": "open-keep-share-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0",
+  "description": "Relay for notes shared between Open Keep users. Only ever holds encrypted notes.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node test/server.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ACCESS_CODE": {
+        "description": "A password of your choice. Open Keep asks for it before someone can share a note through this server. People who are invited don't need it."
+      }
+    }
+  }
+}

@@ -53,6 +53,13 @@ export const PRIVACY_POLICY: LegalDoc = {
       ],
     },
     {
+      title: "Notes you share",
+      body: [
+        "You can choose to share a note with other people through a relay server that you, or someone you know, runs. The note's title and text are encrypted on your device before they are sent, with a key that is only in the invitation link, so the relay can't read them. It stores the encrypted note until sharing is stopped, and, like any server, sees the IP addresses of the devices that connect to it. Anyone who has the invitation can read and change that note. Your other notes, labels, reminders and images are not shared.",
+        "When the person who shared a note stops sharing it, its content is deleted from the relay. Everyone keeps the copy already on their device.",
+      ],
+    },
+    {
       title: "What the app sends to us",
       body: [
         "Anonymous ID: the app signs in anonymously with Supabase, which gives your install a random ID (shown in Settings) that isn't linked to your name, email or device. Once a day at most, the app records the date it was last used, so that IDs unused for 3 months can be deleted automatically.",

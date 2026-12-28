@@ -5,6 +5,7 @@ import { clearAllPinState } from "@/lib/pin";
 import { deleteAllRemoteData, signOutOfCloudProviders } from "@/lib/cloud-reset";
 import { clearTagChanges } from "@/lib/tombstones";
 import { clearKeepLocalPending } from "@/lib/cloud-sync-runner";
+import { clearSharedNotes } from "@/lib/shared-notes/store";
 
 /**
  * The "Forgot PIN" reset, shared by the lock screen and the Change PIN dialog
@@ -31,4 +32,5 @@ export const resetAppState = async ({ deleteCloudData }: { deleteCloudData: bool
     localStorage.removeItem("custom-tags");
     clearTagChanges();
     clearKeepLocalPending();
+    clearSharedNotes();
 };

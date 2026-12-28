@@ -69,6 +69,8 @@ import { useBackToClose } from "@/hooks/use-back-to-close";
 import { ENCRYPTION_CHANGED_EVENT, isEncryptionEnabled as readEncryptionEnabled } from "@/lib/pin";
 import { t, tn, getLocale } from "@/lib/i18n";
 import LanguageSettings from "./LanguageSettings";
+import SharedNotesSettings from "./SharedNotesSettings";
+import type { ShareInvite } from "@/lib/shared-notes/invite";
 
 // Import limits. Generous next to the note limits in lib/note-limits.ts:
 // a real Keep Takeout is thousands of small JSON files.
@@ -82,9 +84,10 @@ interface SettingsDialogProps {
   notes: Note[];
   onImportNotes: (notes: Note[]) => void;
   aiBridge: McpBridgeState;
+  onShareInvite: (invite: ShareInvite) => void;
 }
 
-const SettingsDialog: React.FC<SettingsDialogProps> = ({ isOpen, onClose, notes, onImportNotes, aiBridge }) => {
+const SettingsDialog: React.FC<SettingsDialogProps> = ({ isOpen, onClose, notes, onImportNotes, aiBridge, onShareInvite }) => {
   const { theme, setTheme } = useTheme();
   const [widgetTheme, setWidgetThemeState] = useState<WidgetTheme>(getWidgetTheme);
   const [isSyncDialogOpen, setIsSyncDialogOpen] = useState(false);
@@ -551,6 +554,7 @@ PIN code: ${pinCode || 'Not set'}`;
                 <CloudSync className="h-4 w-4 mr-2" />
                 {t("Open Sync Options")}
               </Button>
+              <SharedNotesSettings onInvite={onShareInvite} />
             </div>
 
             {/* Desktop browsers only: the bridge needs a local MCP server on
