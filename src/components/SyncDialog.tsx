@@ -14,10 +14,13 @@ import { useGoogleDrive } from "@/hooks/use-google-drive";
 import { useOneDrive } from "@/hooks/use-one-drive";
 import { useDropbox } from "@/hooks/use-dropbox";
 import { useWebDav, type WebDavConnectInput } from "@/hooks/use-webdav";
+import { useKDrive, type KDriveConnectInput } from "@/hooks/use-kdrive";
 import WebDavConnectForm from "@/components/WebDavConnectForm";
+import KDriveConnectForm from "@/components/KDriveConnectForm";
+import { isKDriveSyncAvailable } from "@/lib/kdrive";
 import { FULL_BUILD_PLAY_URL, FULL_BUILD_GITHUB_URL, areOAuthSyncProvidersAvailable, isSelfHosted } from "@/lib/build-flavor";
 
-import { Loader2, Server, ArrowLeft, AlertCircle, Check } from "lucide-react";
+import { Cloud, Loader2, Server, ArrowLeft, AlertCircle, Check } from "lucide-react";
 import { GoogleDriveIcon, OneDriveIcon, DropboxIcon } from "@/components/icons/SyncProviderIcons";
 import { showSuccess, showError } from "@/utils/toast";
 import { loadNotes, verifyEncryptionPin, type SyncConflictReason, type SyncResult } from "@/lib/note-storage";
@@ -34,14 +37,17 @@ type SyncService =
   | ReturnType<typeof useGoogleDrive>
   | ReturnType<typeof useOneDrive>
   | ReturnType<typeof useDropbox>
-  | ReturnType<typeof useWebDav>;
+  | ReturnType<typeof useWebDav>
+  | ReturnType<typeof useKDrive>;
 
 const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
   const googleDrive = useGoogleDrive();
   const oneDrive = useOneDrive();
   const dropbox = useDropbox();
   const webDav = useWebDav();
+  const kDrive = useKDrive();
   const [showWebDavForm, setShowWebDavForm] = useState(false);
+  const [showKDriveForm, setShowKDriveForm] = useState(false);
 
   const [conflictData, setConflictData] = useState<{ activeService: SyncService, cloudPayload: string, reason?: SyncConflictReason } | null>(null);
   const [providedPin, setProvidedPin] = useState("");
@@ -67,6 +73,7 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
       if (service === 'onedrive') activeSvc = { ...oneDrive, name: "OneDrive" };
       else if (service === 'dropbox') activeSvc = { ...dropbox, name: "Dropbox" };
       else if (service === 'webdav') activeSvc = { ...webDav, name: "WebDAV" };
+      else if (service === 'kdrive') activeSvc = { ...kDrive, name: "kDrive" };
       else activeSvc = { ...googleDrive, name: "Google Drive" };
       
       setConflictData({ activeService: activeSvc, cloudPayload: payload, reason });
@@ -74,7 +81,7 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
 
     window.addEventListener('open-sync-conflict', handleGlobalConflict);
     return () => window.removeEventListener('open-sync-conflict', handleGlobalConflict);
-  }, [oneDrive, dropbox, googleDrive, webDav]);
+  }, [oneDrive, dropbox, googleDrive, webDav, kDrive]);
   useBackToClose("sync", isOpen, onClose, () => {
       // Back from the conflict view returns to the main sync view.
       if (!conflictData) return false;
@@ -88,10 +95,11 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
     if (oneDrive.isConnected) return { ...oneDrive, name: "OneDrive" };
     if (dropbox.isConnected) return { ...dropbox, name: "Dropbox" };
     if (webDav.isConnected) return { ...webDav, name: "WebDAV" };
+    if (kDrive.isConnected) return { ...kDrive, name: "kDrive" };
     return null;
-  }, [googleDrive.isConnected, oneDrive.isConnected, dropbox.isConnected, webDav.isConnected, googleDrive, oneDrive, dropbox, webDav]);
+  }, [googleDrive.isConnected, oneDrive.isConnected, dropbox.isConnected, webDav.isConnected, kDrive.isConnected, googleDrive, oneDrive, dropbox, webDav, kDrive]);
 
-  const isAnySyncing = googleDrive.isSyncing || oneDrive.isSyncing || dropbox.isSyncing || webDav.isSyncing;
+  const isAnySyncing = googleDrive.isSyncing || oneDrive.isSyncing || dropbox.isSyncing || webDav.isSyncing || kDrive.isSyncing;
 
   const connectWebDav = async (input: WebDavConnectInput) => {
     const result = await webDav.connect(input);
@@ -99,6 +107,15 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
     setShowWebDavForm(false);
     if (result.status === "conflict") {
       setConflictData({ activeService: webDav, cloudPayload: result.cloudPayload, reason: result.reason });
+    }
+  };
+
+  const connectKDrive = async (input: KDriveConnectInput) => {
+    const result = await kDrive.connect(input);
+    if (result.status === "error") return;
+    setShowKDriveForm(false);
+    if (result.status === "conflict") {
+      setConflictData({ activeService: kDrive, cloudPayload: result.cloudPayload, reason: result.reason });
     }
   };
 
@@ -229,6 +246,8 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
 
             {!activeService && showWebDavForm ? (
               <WebDavConnectForm onConnect={connectWebDav} onCancel={() => setShowWebDavForm(false)} />
+            ) : !activeService && showKDriveForm ? (
+              <KDriveConnectForm onConnect={connectKDrive} onCancel={() => setShowKDriveForm(false)} />
             ) : !activeService ? (
               <div className="flex flex-col gap-2">
                 {/* Self-hosted: WebDAV only (see lib/build-flavor.ts). */}
@@ -277,6 +296,20 @@ const SyncDialog: React.FC<SyncDialogProps> = ({ isOpen, onClose }) => {
                 <Button onClick={() => setShowWebDavForm(true)} className="w-full justify-start" variant="outline" type="button">
                   <Server className="mr-2 h-4 w-4" /> Sync with WebDAV (Nextcloud, etc.)
                 </Button>
+                {isKDriveSyncAvailable() ? (
+                  <Button onClick={() => setShowKDriveForm(true)} className="w-full justify-start" variant="outline" type="button">
+                    <Cloud className="mr-2 h-4 w-4" /> Sync with Infomaniak kDrive
+                  </Button>
+                ) : !isSelfHosted && (
+                  <div className="flex flex-col gap-1">
+                    <Button className="w-full justify-start" variant="outline" type="button" disabled>
+                      <Cloud className="mr-2 h-4 w-4" /> Sync with Infomaniak kDrive
+                    </Button>
+                    <p className="text-xs text-muted-foreground px-1">
+                      kDrive sync works in the Android, iOS and Windows apps. kDrive doesn't accept connections from a browser.
+                    </p>
+                  </div>
+                )}
               </div>
             ) : conflictData?.reason === "pin_required" ? (
               <div className="flex flex-col gap-4 py-2 border rounded-md p-4 bg-muted/50">

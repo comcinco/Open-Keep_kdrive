@@ -175,7 +175,7 @@ const basicAuth = (username: string, password: string): string => {
     return `Basic ${btoa(binary)}`;
 };
 
-const findHeader = (headers: Record<string, string> | undefined, name: string): string | null => {
+export const findHeader = (headers: Record<string, string> | undefined, name: string): string | null => {
     if (!headers) return null;
     const wanted = name.toLowerCase();
     for (const [key, value] of Object.entries(headers)) {
@@ -198,7 +198,7 @@ const UNQUOTED_BASE64 = /^(?:[A-Za-z0-9+/=\s]|\\n)+$/;
  * iOS really parses the string. Keep the content type check as narrow as
  * Capacitor's own: any other type arrives untouched.
  */
-const nativeResponseBody = (data: unknown, contentType: string | null): string => {
+export const nativeResponseBody = (data: unknown, contentType: string | null): string => {
     if (data == null) return "";
     if (typeof data !== "string") return JSON.stringify(data);
     const wasParsed = (contentType ?? "").toLowerCase().includes("application/json");

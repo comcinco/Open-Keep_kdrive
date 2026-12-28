@@ -2,6 +2,7 @@
 import { clearGoogleDriveSession, deleteRemoteData as deleteGoogleDriveData } from "@/lib/google-drive";
 import { clearDropboxTokens, deleteRemoteData as deleteDropboxData } from "@/lib/dropbox";
 import { clearGoogleDriveScopeBlock } from "@/lib/google-drive-auth-state";
+import { clearKDriveConfig, deleteRemoteData as deleteKDriveData } from "@/lib/kdrive";
 import { clearWebDavConfig, deleteRemoteData as deleteWebDavData } from "@/lib/webdav";
 
 // Imported on demand so the OneDrive client (MSAL) stays out of the startup bundle.
@@ -18,6 +19,7 @@ export const deleteAllRemoteData = async (): Promise<void> => {
         ["Dropbox", deleteDropboxData],
         ["OneDrive", deleteOneDriveData],
         ["WebDAV", deleteWebDavData],
+        ["kDrive", deleteKDriveData],
     ] as const;
 
     const results = await Promise.allSettled(providers.map(([, remove]) => remove()));
@@ -41,6 +43,7 @@ export const signOutOfCloudProviders = async (): Promise<void> => {
     clearGoogleDriveScopeBlock();
     clearDropboxTokens();
     clearWebDavConfig(true);
+    clearKDriveConfig(true);
     try {
         const oneDrive = await import("@/lib/one-drive");
         await oneDrive.initOneDrive();
@@ -55,5 +58,6 @@ export const signOutOfCloudProviders = async (): Promise<void> => {
         "onedrive-user-email",
         "onedrive-last-synced",
         "webdav-last-synced",
+        "kdrive-last-synced",
     ].forEach((key) => localStorage.removeItem(key));
 };

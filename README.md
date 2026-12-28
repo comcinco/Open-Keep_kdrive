@@ -19,7 +19,7 @@ Write notes using clean and powerful Markdown (.md), protect sensitive content w
 Key Features:
 
 - DeGoogled – No reliance on Google services
-- Cloud sync (Dropbox, Google Drive, OneDrive, WebDAV such as Nextcloud)
+- Cloud sync (Dropbox, Google Drive, OneDrive, WebDAV such as Nextcloud, and Infomaniak kDrive in the phone and Windows apps)
 - Self-hostable web app – see [SELF_HOSTING.md](SELF_HOSTING.md)
 - Markdown Support (.md) – Write and edit notes in a standard, portable format
 - Password Protection – Secure your notes with passcode/biometrics
