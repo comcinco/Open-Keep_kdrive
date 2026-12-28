@@ -15,6 +15,7 @@ import { useSkipOffscreen } from "@/hooks/use-skip-offscreen";
 import { isSameNote } from "@/lib/note-equality";
 import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core";
 import { useState, useEffect, useRef } from "react";
+import { isCompletedCollapsed, setCompletedCollapsed } from "@/lib/collapsed-completed";
 import { getImageSrc } from "@/lib/image-storage";
 import { sanitizeNoteHtml } from "@/lib/note-html-sanitizer";
 import { htmlToPlainText } from "@/utils/note-markdown-format";
@@ -128,7 +129,7 @@ const NoteCard: React.FC<NoteCardProps> = ({
   const remainingSlots = Math.max(0, maxItems - visibleUnchecked.length);
   const visibleChecked = display.checked.slice(0, remainingSlots);
 
-  const [showCompleted, setShowCompleted] = useState(true);
+  const [showCompleted, setShowCompleted] = useState(() => !isCompletedCollapsed(note.id));
 
   const [bannerSrc, setBannerSrc] = useState<string | null>(null);
 
@@ -327,7 +328,8 @@ const NoteCard: React.FC<NoteCardProps> = ({
                     className="press-feedback flex items-center gap-2 w-full py-1.5 mt-1 text-xs text-muted-foreground hover:text-secondary-foreground transition-colors duration-md3-short3"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setShowCompleted(prev => !prev);
+                      setShowCompleted(!showCompleted);
+                      setCompletedCollapsed(note.id, showCompleted);
                     }}
                   >
                     {showCompleted ? (
