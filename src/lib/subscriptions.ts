@@ -1,4 +1,5 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
+import { t } from "@/i18n";
 import {
     PlayBilling,
     billingErrorCode,
@@ -7,8 +8,8 @@ import {
     type BillingOffer,
     type BillingProduct,
     type BillingPurchase,
+    type ReplacementMode,
 } from "@/lib/play-billing";
-import { t } from "@/lib/i18n";
 
 /**
  * The Play subscriptions (set up in Play Console; product and base plan ids
@@ -123,6 +124,64 @@ export const priceTiers = (plans: PlanOption[]): PriceTier[] => {
         .filter((p) => p.period === "year")
         .sort((a, b) => a.priceMicros - b.priceMicros)
         .map((yearly) => ({ yearly, monthly: monthly.get(amountKey(yearly.basePlanId)) }));
+};
+
+/** What a plan costs over a year, so monthly and yearly plans compare. */
+export const yearlyCostMicros = (plan: PlanOption): number =>
+    plan.period === "year" ? plan.priceMicros : plan.priceMicros * 12;
+
+/**
+ * How Play should charge a switch from `current` to `next`: paying more takes
+ * effect and is charged now; paying less takes effect now and the lower price
+ * starts at the next renewal, so nobody is charged for a downgrade. With the
+ * current plan unknown (bought on another device, say), Play's own default.
+ */
+export const replacementModeFor = (current: PlanOption | undefined, next: PlanOption): ReplacementMode | undefined => {
+    if (!current) return undefined;
+    return yearlyCostMicros(next) < yearlyCostMicros(current) ? "without_proration" : "charge_full_price";
+};
+
+// --- Remembered plan -----------------------------------------------------------
+// Play tells the app which subscriptions an account has, not which base plan:
+// that only reaches a server. So the device remembers the plan it bought,
+// tied to the purchase token Play gave for it (a switch gets a new token).
+
+const PLAN_KEY = "open-keep-subscription-plans";
+
+type PlanRecord = Record<string, { purchaseToken: string; basePlanId: string }>;
+
+const readPlanRecord = (storage: KeyValueStorage): PlanRecord => {
+    try {
+        const parsed = JSON.parse(storage.getItem(PLAN_KEY) ?? "null");
+        return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+        return {};
+    }
+};
+
+/** The base plan bought with this purchase on this device, if it was. */
+export const rememberedBasePlan = (
+    productId: string,
+    purchaseToken: string | undefined,
+    storage: KeyValueStorage = localStorage,
+): string | undefined => {
+    const entry = readPlanRecord(storage)[productId];
+    return purchaseToken && entry?.purchaseToken === purchaseToken && typeof entry.basePlanId === "string"
+        ? entry.basePlanId
+        : undefined;
+};
+
+export const rememberBasePlan = (
+    productId: string,
+    purchaseToken: string,
+    basePlanId: string,
+    storage: KeyValueStorage = localStorage,
+): void => {
+    try {
+        storage.setItem(PLAN_KEY, JSON.stringify({ ...readPlanRecord(storage), [productId]: { purchaseToken, basePlanId } }));
+    } catch {
+        // Storage unavailable: the current plan shows as unknown.
+    }
 };
 
 export interface Entitlements {

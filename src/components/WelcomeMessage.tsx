@@ -1,5 +1,6 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React from "react";
+import { t } from "@/i18n";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +11,6 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { AlertCircle } from "lucide-react";
-import { t } from "@/lib/i18n";
 
 interface WelcomeMessageProps {
   isOpen: boolean;

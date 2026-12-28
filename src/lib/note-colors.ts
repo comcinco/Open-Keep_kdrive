@@ -1,5 +1,6 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
-import { msg } from "@/lib/i18n";
+
+import { type Message, msg } from "@/i18n";
 
 /**
  * Per-note background colours.
@@ -16,8 +17,10 @@ import { msg } from "@/lib/i18n";
 export const DEFAULT_NOTE_COLOR = "default";
 
 export interface NoteColor {
+  /** Stored in the note: never translated. */
   id: string;
-  label: string;
+  /** Shown with `t(label)`. */
+  label: Message;
   /** CSS colour for light mode (a var() into globals.css). Empty on the default (no tint). */
   light: string;
   /** CSS colour for dark mode (a var() into globals.css). Empty on the default (no tint). */

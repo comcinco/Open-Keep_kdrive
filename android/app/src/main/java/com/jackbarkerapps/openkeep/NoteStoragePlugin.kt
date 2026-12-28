@@ -563,7 +563,7 @@ class NoteStoragePlugin : Plugin() {
         }
         try {
             val keyManager = com.jackbarkerapps.openkeep.security.KeyManager(context)
-            val payload = keyManager.exportCloudMasterKey(pin)
+            val payload = keyManager.exportCloudMasterKey(pin, call.getString("kek"))
             val ret = JSObject()
             ret.put("payload", payload)
             call.resolve(ret)
@@ -582,7 +582,7 @@ class NoteStoragePlugin : Plugin() {
         }
         try {
             val keyManager = com.jackbarkerapps.openkeep.security.KeyManager(context)
-            keyManager.importCloudMasterKey(payload, pin)
+            keyManager.importCloudMasterKey(payload, pin, call.getString("kek"))
             
             // Re-initialize repository with the newly imported master key to prove it works
             val masterKey = keyManager.getMasterKeyForPin(pin)
@@ -606,7 +606,7 @@ class NoteStoragePlugin : Plugin() {
         }
         try {
             val keyManager = com.jackbarkerapps.openkeep.security.KeyManager(context)
-            val isMatch = keyManager.verifyCloudMasterKeyMatch(payload, pin)
+            val isMatch = keyManager.verifyCloudMasterKeyMatch(payload, pin, call.getString("kek"))
             val ret = JSObject()
             ret.put("isMatch", isMatch)
             call.resolve(ret)
@@ -625,7 +625,7 @@ class NoteStoragePlugin : Plugin() {
         }
         try {
             val keyManager = com.jackbarkerapps.openkeep.security.KeyManager(context)
-            val canDecrypt = keyManager.canDecryptCloudMasterKey(payload, pin)
+            val canDecrypt = keyManager.canDecryptCloudMasterKey(payload, pin, call.getString("kek"))
             val ret = JSObject()
             ret.put("canDecrypt", canDecrypt)
             call.resolve(ret)
@@ -641,7 +641,7 @@ class NoteStoragePlugin : Plugin() {
     }
 
     /**
-     * The Widget theme setting and colours, the app's language and its sort order (see WidgetOptions). Sent
+     * The Widget theme setting and colours, and the app's sort order (see WidgetOptions). Sent
      * on every start, so the widgets are only redrawn when something changed.
      */
     @PluginMethod
@@ -650,12 +650,13 @@ class NoteStoragePlugin : Plugin() {
             theme = call.getString("theme") ?: WidgetOptions.THEME_SYSTEM,
             colors = call.getString("colors") ?: "",
             sort = call.getString("sort") ?: WidgetOptions.SORT_RECENT,
-            language = call.getString("language") ?: "",
+            language = call.getString("language") ?: WidgetOptions.LANGUAGE_SYSTEM,
         )
         if (options != WidgetOptions.load(context)) {
             options.save(context)
             refreshWidgets()
-            // Not in refreshWidgets: the New Note widget shows no notes.
+            // Not in refreshWidgets: the New Note widget shows no notes, but has
+            // a theme and text in the app's language.
             sendWidgetUpdate(NewNoteWidget::class.java)
         }
         call.resolve()

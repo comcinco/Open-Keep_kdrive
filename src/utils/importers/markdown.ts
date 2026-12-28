@@ -4,7 +4,6 @@ import { isChecklist } from "../markdown";
 import { looksLikeHtml, parseNoteMarkdown, plainTextToHtml } from "../note-markdown-format";
 import { normalizeNoteColor } from "../../lib/note-colors";
 import { sanitizeNoteHtml } from "../../lib/note-html-sanitizer";
-import { t } from "@/lib/i18n";
 
 export class MarkdownImporter implements Importer {
   name = "Markdown";
@@ -50,7 +49,7 @@ export class MarkdownImporter implements Importer {
       const now = Date.now();
 
       notes.push({
-        title: parsed.title || t("Untitled"),
+        title: parsed.title || "Untitled",
         content,
         type,
         tags: parsed.tags ?? [],

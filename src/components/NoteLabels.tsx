@@ -1,10 +1,10 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React, { useState, useEffect, useMemo } from "react";
+import { t } from "@/i18n";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Check, Plus, Tag, ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { t } from "@/lib/i18n";
 
 interface NoteLabelsProps {
     isOpen: boolean;
@@ -49,7 +49,7 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
         }
     };
 
-    const showCreateOption = searchQuery.trim() && !availableTags.some(t => t.toLowerCase() === searchQuery.trim().toLowerCase());
+    const showCreateOption = searchQuery.trim() && !availableTags.some(tag => tag.toLowerCase() === searchQuery.trim().toLowerCase());
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
@@ -57,14 +57,14 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
                 <DialogTitle className="sr-only">{t("Label note")}</DialogTitle>
 
                 {/* Header: back arrow + inline label input, Keep-style */}
-                <div className="flex items-center gap-1 pl-1 pr-3 py-2 shrink-0">
+                <div className="flex items-center gap-1 ps-1 pe-3 py-2 shrink-0">
                     <button
                         type="button"
                         onClick={onClose}
                         aria-label={t("Back")}
                         className="shrink-0 h-10 w-10 flex items-center justify-center rounded-full transition-colors hover:bg-sidebar-foreground/25"
                     >
-                        <ArrowLeft className="h-5 w-5 text-secondary" />
+                        <ArrowLeft className="h-5 w-5 text-secondary rtl:-scale-x-100" />
                     </button>
                     <Input
                         autoFocus
@@ -72,7 +72,7 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder={t("Enter label name")}
                         dir="auto"
-                        className="border-none shadow-none focus-visible:ring-0 px-1 h-9 text-base bg-transparent text-text-primary dark:text-text-primary placeholder:text-muted-foreground"
+                        className="own-words border-none shadow-none focus-visible:ring-0 px-1 h-9 text-base bg-transparent text-text-primary dark:text-text-primary placeholder:text-muted-foreground"
                         onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                                 e.preventDefault();
@@ -104,7 +104,7 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
                                 }}
                             >
                                 <Tag className="h-5 w-5 shrink-0 text-secondary" />
-                                <span dir="auto" className="flex-1 min-w-0 text-base truncate text-left" title={tag}>{tag}</span>
+                                <span dir="auto" className="own-words flex-1 min-w-0 text-base truncate" title={tag}>{tag}</span>
                                 <div className={cn(
                                     "h-5 w-5 shrink-0 rounded-[3px] border-2 border-secondary flex items-center justify-center transition-colors",
                                     (isChecked || isIndeterminate) && "bg-sidebar-foreground border-sidebar-foreground"
@@ -128,7 +128,7 @@ const NoteLabels: React.FC<NoteLabelsProps> = ({
                         onClick={handleCreate}
                     >
                         <Plus className="h-5 w-5 shrink-0 text-secondary" />
-                        <span className="text-base truncate">{t("Create \"{label}\"", { label: searchQuery.trim() })}</span>
+                        <span className="text-base truncate">{t("Create \"{{name}}\"", { name: searchQuery.trim() })}</span>
                     </div>
                 )}
             </DialogContent>

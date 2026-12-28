@@ -9,7 +9,7 @@ import { probeRelay } from "@/lib/shared-notes/relay";
 import { readLinks, readShareServer, saveShareServer } from "@/lib/shared-notes/store";
 import { describeShareError } from "@/lib/shared-notes/sync";
 import { showError, showSuccess } from "@/utils/toast";
-import { t } from "@/lib/i18n";
+import { t } from "@/i18n";
 
 /** The relay new shared notes go through. Joining someone else's needs none of this. */
 const ShareServerForm: React.FC<{ onSaved?: () => void }> = ({ onSaved }) => {
@@ -51,6 +51,7 @@ const ShareServerForm: React.FC<{ onSaved?: () => void }> = ({ onSaved }) => {
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
+          dir="ltr"
           placeholder="https://open-keep-share.….workers.dev"
           value={server}
           onChange={(event) => setServer(event.target.value)}
@@ -70,7 +71,7 @@ const ShareServerForm: React.FC<{ onSaved?: () => void }> = ({ onSaved }) => {
         </p>
       </div>
       <Button type="submit" variant="outline" disabled={isBusy || !server.trim()}>
-        {isBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+        {isBusy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
         {t("Save server")}
       </Button>
     </form>

@@ -43,6 +43,9 @@ vi.mock("@/lib/pin", () => ({
     getSessionPin: () => "",
     isCloudKeyPushPending: () => false,
     isEncryptionEnabled: () => false,
+    isPinKeyEnabled: () => false,
+    fixPinKeySetting: () => {},
+    setPinKeyEnabled: () => {},
     setCloudKeyCache: () => {},
     setCloudKeyPushPending: () => {},
     setSessionPin: () => {},
@@ -97,6 +100,7 @@ const adapter = (
     failureMessage: "failed",
     permissionMessage: "denied",
     checkMasterKey: async () => ({ exists: true, payload: "cloud-key" }),
+    checkMasterKeyV2: async () => null,
     syncNotes: async (local: SyncData, options: SyncNotesOptions): Promise<SyncMergeResult> => {
         await duringSync?.();
         if (fail) throw new Error("network down");
@@ -160,6 +164,28 @@ describe("C1-20: a failed merge doesn't lose local notes", () => {
     });
 });
 
+describe("a failed \"Use cloud\" doesn't lose local notes", () => {
+    it("puts local notes back when the download fails after the wipe", async () => {
+        db.set("a", note("a"));
+        db.set("b", note("b"));
+        const result = await runCloudSync(adapter(emptyRemote(), { fail: true }), { forceResolution: "cloud", cloudPayload: "cloud-key" });
+        expect(result.status).toBe("error");
+        expect(keys.wipes).toBe(1);
+        expect([...db.keys()].sort()).toEqual(["a", "b"]);
+    });
+
+    it("puts local notes back when the cloud key doesn't open the cloud notes", async () => {
+        db.set("a", note("a"));
+        const undecryptable: Adapter = {
+            ...adapter(emptyRemote()),
+            syncNotes: async () => { throw new Error("Decryption failed"); },
+        };
+        const result = await runCloudSync(undecryptable, { forceResolution: "cloud", cloudPayload: "cloud-key" });
+        expect(result).toMatchObject({ status: "conflict", reason: "key_mismatch" });
+        expect([...db.keys()]).toEqual(["a"]);
+    });
+});
+
 describe("C1-29: the restore safety net covers the write-back and a failing prepare", () => {
     it("puts local notes back when a write-back save fails after a wiping merge", async () => {
         keys.verifyMatch = false;
@@ -196,6 +222,7 @@ const twoFileCloud = (key: string, notes: Note[]) => {
     const provider: Adapter = {
         ...adapter(emptyRemote()),
         checkMasterKey: async () => ({ exists: true, payload: cloud.key }),
+        checkMasterKeyV2: async () => null,
         syncNotes: async (local, options) => {
             if (options.masterKeyPayload) cloud.key = options.masterKeyPayload;
             if (options.forceResolution === "local") {
@@ -274,6 +301,19 @@ describe("C1-22: deletes and label changes made during a sync are kept", () => {
         expect(tombstones.readTombstones().map((t) => t.id)).toEqual(["a"]);
     });
 
+    it("doesn't resurrect a note emptied from the Bin mid-sync", async () => {
+        const a = { ...note("a"), isDeleted: true, deletedAt: Date.now() - 60_000 };
+        db.set("a", a);
+        await runCloudSync(adapter(emptyRemote([a]), {
+            duringSync: async () => {
+                db.delete("a");
+                tombstones.recordTombstone("a", tombstones.binnedNoteTombstoneTime(a));
+            },
+        }));
+        expect(db.has("a")).toBe(false);
+        expect(tombstones.readTombstones().map((t) => t.id)).toEqual(["a"]);
+    });
+
     it("keeps a label created and a label deleted mid-sync", async () => {
         localStorage.setItem("custom-tags", JSON.stringify(["old"]));
         db.set("a", note("a"));
@@ -287,5 +327,43 @@ describe("C1-22: deletes and label changes made during a sync are kept", () => {
         expect(readCustomTags()).toEqual(["new", "remote"]);
         const changes = Object.fromEntries(tombstones.readTagChanges().map((c) => [c.name, c.deleted]));
         expect(changes).toEqual({ old: true, new: false });
+    });
+});
+
+describe("Permanent deletes from the Bin (Empty bin, 30-day cleanup)", () => {
+    beforeEach(() => localStorage.setItem("test-last-synced", "yes"));
+    const recent = (updatedAt: number) => ({ ...note("a", updatedAt), isDeleted: true, deletedAt: updatedAt });
+
+    it("removes the emptied note from the cloud", async () => {
+        const a = recent(Date.now() - 60_000);
+        tombstones.recordTombstone("a", tombstones.binnedNoteTombstoneTime(a));
+        await runCloudSync(adapter(emptyRemote([a])));
+        expect(db.has("a")).toBe(false);
+        expect(tombstones.readTombstones().map((t) => t.id)).toEqual(["a"]);
+    });
+
+    it("keeps a note another device had already restored", async () => {
+        const a = recent(Date.now() - 60_000);
+        tombstones.recordTombstone("a", tombstones.binnedNoteTombstoneTime(a));
+        const restored = { ...a, isDeleted: false, deletedAt: undefined, updatedAt: Date.now() - 30_000 };
+        await runCloudSync(adapter(emptyRemote([restored])));
+        expect(db.get("a")?.isDeleted).toBe(false);
+        expect(tombstones.readTombstones()).toEqual([]);
+    });
+
+    it("keeps a note restored elsewhere weeks before the cleanup here", async () => {
+        const day = 24 * 60 * 60 * 1000;
+        const a = recent(Date.now() - 31 * day);
+        tombstones.recordTombstone("a", tombstones.binnedNoteTombstoneTime(a));
+        const restored = { ...a, isDeleted: false, deletedAt: undefined, updatedAt: Date.now() - 20 * day };
+        await runCloudSync(adapter(emptyRemote([restored])));
+        expect(db.get("a")?.isDeleted).toBe(false);
+    });
+
+    it("still removes a note binned longer ago than tombstones are kept", async () => {
+        const a = recent(Date.now() - tombstones.TOMBSTONE_RETENTION_MS - 60_000);
+        tombstones.recordTombstone("a", tombstones.binnedNoteTombstoneTime(a));
+        await runCloudSync(adapter(emptyRemote([a])));
+        expect(db.has("a")).toBe(false);
     });
 });

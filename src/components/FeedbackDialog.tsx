@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { t } from "@/i18n";
 import {
   Dialog,
   DialogContent,
@@ -11,7 +12,6 @@ import { ThumbsUp, ThumbsDown, X } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import confetti from "canvas-confetti";
 import { requestAppReview } from "@/lib/app-review";
-import { t } from "@/lib/i18n";
 
 // The thank-you panel with a "Leave a Review" link to the store, after a thumbs
 // up on phones. Off for now: the store's own rating card (requestAppReview)
@@ -77,7 +77,7 @@ const FeedbackDialog: React.FC<FeedbackDialogProps> = ({ isOpen, onClose, onSubm
           <DialogTitle className="">
             {isSubmitted ? t("Thank you!") : t("Would you recommend Open Keep?")}
           </DialogTitle>
-          <Button variant="ghost" size="icon" onClick={handleClose} className="touch-target h-8 w-8">
+          <Button variant="ghost" size="icon" onClick={handleClose}>
             <X className="h-5 w-5" />
             <span className="sr-only">{t("Close")}</span>
           </Button>
@@ -143,6 +143,7 @@ const FeedbackDialog: React.FC<FeedbackDialogProps> = ({ isOpen, onClose, onSubm
                   <Textarea
                     id="comments"
                     placeholder={t("Leave your comments here...")}
+                    dir="auto"
                     value={comments}
                     onChange={(e) => setComments(e.target.value)}
                     className="resize-none"

@@ -1,7 +1,7 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import { useLocation } from "react-router-dom";
+import { t } from "@/i18n";
 import { useEffect } from "react";
-import { t } from "@/lib/i18n";
 
 const NotFound = () => {
   const location = useLocation();

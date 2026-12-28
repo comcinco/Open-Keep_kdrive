@@ -10,13 +10,21 @@ android {
         applicationId "com.jackbarkerapps.openkeep"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 70
-        versionName "6.4.4"
+        versionCode 79
+        versionName "6.7.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Play's app bundles leave out the languages the phone doesn't use, so the app's
+    // Language setting could not switch the widgets to any other. The text is a few KB.
+    // (F-Droid builds an APK, which has them all anyway.)
+    bundle {
+        language {
+            enableSplit = false
         }
     }
     flavorDimensions += "distribution"
@@ -121,7 +129,7 @@ dependencies {
     // 4.18.0 and 4.19.0 set minCompileSdk=37 (needs AGP 9.1+ and compileSdk 37);
     // 4.19.1 onwards need compileSdk 36 again. Check the AAR's minCompileSdk before
     // bumping, and stay on 4.x: 5.0 changes the on-disk format.
-    implementation "net.zetetic:sqlcipher-android:4.21.0"
+    implementation "net.zetetic:sqlcipher-android:4.22.0"
     implementation "androidx.sqlite:sqlite:2.7.1"
     implementation "androidx.security:security-crypto:1.1.0"
 

@@ -17,8 +17,8 @@ import {
     type SetCredentialOptions,
     type BiometricOptions,
 } from "@capgo/capacitor-native-biometric";
+import { t } from "@/i18n";
 import { isDesktopApp } from "@/lib/platform";
-import { t } from "@/lib/i18n";
 
 export interface BiometricsApi {
     isAvailable(): Promise<{ isAvailable: boolean }>;

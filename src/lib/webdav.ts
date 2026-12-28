@@ -1,13 +1,14 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
+import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { encryptData, decryptData } from "@/lib/note-storage";
 import { normalizeCloudMasterKeyPayload } from "@/lib/cloud-master-key";
+import { V2_KEY_FILE_NAME } from "@/lib/cloud-key-v2";
 import { isCloudCopyCurrent, parseSyncData, serializeSyncData, type CloudNotes } from "@/lib/sync-data";
 import { configuredWebDavUrl, getRuntimeConfig } from "@/lib/runtime-config";
 import { emptySyncData, mergeSyncData, takeSide, type SyncData, type SyncMergeResult, type SyncNotesOptions } from "@/lib/sync-merge";
 import { isDesktopApp } from "@/lib/platform";
-import { t } from "@/lib/i18n";
-import { UserFacingError } from "@/lib/user-facing-error";
+import { t } from "@/i18n";
 
 /**
  * WebDAV sync (Nextcloud, ownCloud, Synology, Koofr, rclone serve, Apache...).
@@ -28,6 +29,8 @@ import { UserFacingError } from "@/lib/user-facing-error";
 
 const NOTES_FILE_NAME = "notes.json";
 const ENCRYPTED_KEY_FILE_NAME = "encrypted_master_key.json";
+/** Written and deleted again while connecting (checkWebDavSaving). */
+const TEST_FILE_NAME = "open-keep-connection-test.json";
 
 const SERVER_URL_KEY = "webdav-server-url";
 const FOLDER_KEY = "webdav-folder";
@@ -68,6 +71,20 @@ class WebDavPreconditionError extends Error {
     }
 }
 
+/**
+ * A problem the user can act on, already worded (and translated) for them. Code
+ * that needs to tell errors apart checks this class, never the message text.
+ */
+export class WebDavUserError extends Error {
+    constructor(message: string, options?: ErrorOptions) {
+        super(message, options);
+        this.name = "WebDavUserError";
+    }
+}
+
+/** In a browser, fetch failed: no connection, or blocked by CORS. The browser doesn't say which. */
+class WebDavBlockedError extends WebDavUserError {}
+
 // --- Config -----------------------------------------------------------------
 
 /**
@@ -76,18 +93,18 @@ class WebDavPreconditionError extends Error {
  */
 export const normalizeServerUrl = (input: string): string => {
     const trimmed = input.trim();
-    if (!trimmed) throw new Error(t("Enter your server's WebDAV address."));
+    if (!trimmed) throw new WebDavUserError(t("Enter your server's WebDAV address."));
     let url: URL;
     try {
         url = new URL(trimmed);
     } catch {
-        throw new Error(t("That doesn't look like a web address. It should start with https://"));
+        throw new WebDavUserError(t("That doesn't look like a web address. It should start with https://"));
     }
     if (url.protocol !== "https:" && url.protocol !== "http:") {
-        throw new Error(t("The WebDAV address must start with https://"));
+        throw new WebDavUserError(t("The WebDAV address must start with https://"));
     }
     if (url.username || url.password) {
-        throw new Error(t("Put the username and password in their own fields, not in the address."));
+        throw new WebDavUserError(t("Put the username and password in their own fields, not in the address."));
     }
     url.hash = "";
     url.search = "";
@@ -99,7 +116,7 @@ export const normalizeServerUrl = (input: string): string => {
 export const normalizeFolder = (input: string): string => {
     const segments = input.split("/").map((s) => s.trim()).filter(Boolean);
     if (segments.some((s) => s === "." || s === "..")) {
-        throw new Error(t("The folder name can't contain \".\" or \"..\"."));
+        throw new WebDavUserError(t("The folder name can't contain \".\" or \"..\"."));
     }
     return segments.join("/");
 };
@@ -229,6 +246,9 @@ const webDavRequest = async (
     }
 
     if (Capacitor.isNativePlatform()) {
+        // As cache: "no-store" below, for caches on the way to the server. iOS's own
+        // cache is off for the whole app (AppDelegate.swift).
+        if (method === "GET") headers["Cache-Control"] = "no-cache";
         if (method === "MKCOL" && Capacitor.getPlatform() === "android") {
             const { status } = await WebDavFolder.create({ url, authorization: headers.Authorization });
             return { status, body: "", etag: null, lastModified: null };
@@ -245,7 +265,10 @@ const webDavRequest = async (
         } catch (error) {
             if (method === "MKCOL") throw error;
             const detail = (error as Error | undefined)?.message;
-            throw new UserFacingError(t("Couldn't reach the WebDAV server.") + (detail ? ` (${detail})` : ""), { cause: error });
+            throw new WebDavUserError(
+                detail ? t("Couldn't reach the WebDAV server. ({{detail}})", { detail }) : t("Couldn't reach the WebDAV server."),
+                { cause: error }
+            );
         }
         return {
             status: response.status,
@@ -271,10 +294,11 @@ const webDavRequest = async (
             credentials: "omit",
         });
     } catch (error) {
-        throw new UserFacingError(
-            isDesktopApp()
-                ? t("Couldn't reach the WebDAV server. Check the address and your connection.")
-                : t("Couldn't reach the WebDAV server. Check the address, and that the server allows requests from this site (CORS)."),
+        if (isDesktopApp()) {
+            throw new WebDavUserError(t("Couldn't reach the WebDAV server. Check the address and your connection."), { cause: error });
+        }
+        throw new WebDavBlockedError(
+            t("Couldn't reach the WebDAV server. Check the address, and that the server allows requests from this site (CORS)."),
             { cause: error }
         );
     }
@@ -289,15 +313,32 @@ const webDavRequest = async (
 
 const isOk = (status: number) => status >= 200 && status < 300;
 
-/** A strong ETag, usable in If-Match. Weak ones (W/"...") never match a strong comparison, so they're dropped. */
-const strongEtag = (etag: string | null): string | null =>
-    etag && !etag.startsWith("W/") ? etag : null;
+/**
+ * The ETag to send in If-Match, or null when there's none that can match. Weak
+ * ones (W/"...") never do, so they're dropped.
+ *
+ * Apache adds the compression to the ETag of an answer it compresses
+ * ("abc-gzip", or "abc"-gzip before 2.4), then refuses that very ETag in
+ * If-Match, as it compares it with the file's own ("abc"). Android, iOS and
+ * browsers all ask for compressed answers by themselves, so take it off (issue #5).
+ */
+const matchableEtag = (etag: string | null): string | null =>
+    etag && !etag.startsWith("W/") ? etag.replace(/-(?:gzip|br|zstd|deflate)("?)$/, "$1") : null;
+
+/** The header that makes a PUT apply only to the version that was read; none if the server gave nothing to check. */
+const onlyIfUnchanged = (etag: string | null, lastModified: string | null): Record<string, string> => {
+    if (etag) return { "If-Match": etag };
+    if (lastModified) return { "If-Unmodified-Since": lastModified };
+    return {};
+};
 
 // --- Folder -----------------------------------------------------------------
 
 const missingFolderError = (config: WebDavConfig): Error =>
-    new UserFacingError(
-        t("The folder \"{folder}\" doesn't exist on your WebDAV server. Create it there, then sync again.", { folder: normalizeFolder(config.folder) || "/" })
+    new WebDavUserError(
+        t("The folder \"{{folder}}\" doesn't exist on your WebDAV server. Create it there, then sync again.", {
+            folder: normalizeFolder(config.folder) || "/",
+        })
     );
 
 /**
@@ -348,19 +389,178 @@ const requireConfig = (): WebDavConfig => {
     return config;
 };
 
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const PROBE_RETRY_MS = 1000;
+/** Tries after a quick failure, in case iOS is about to show its local network prompt. */
+const PROBE_RETRIES = 2;
+/** Tries once that prompt is answered: the permission takes a moment to apply. */
+const PROBE_RETRIES_AFTER_PROMPT = 5;
+/** A slower failure is a timeout, not iOS refusing. */
+const QUICK_FAILURE_MS = 5000;
+
+/** Addresses only a home or office network has. A public name can point at one too, so this misses some. */
+const isLocalNetworkAddress = (serverUrl: string): boolean => {
+    const host = new URL(serverUrl).hostname;
+    return /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)
+        || /^\[f(c|d|e80)/i.test(host)
+        || /\.(local|lan|home|internal|home\.arpa)$/i.test(host)
+        || !/[.:]/.test(host);
+};
+
+/**
+ * The first request to a server on the local network makes iOS ask whether the app
+ * may use that network, and fails straight away, before the question is answered.
+ * So on iOS, wait for the answer and try again rather than report that failure.
+ * The app is inactive while the question is up, which is how it's noticed.
+ */
+const requestThroughNetworkPrompt = async (send: () => Promise<WebDavResponse>, serverUrl: string): Promise<WebDavResponse> => {
+    if (Capacitor.getPlatform() !== "ios") return send();
+
+    let isActive = true;
+    let wasAsked = false;
+    let onActive: (() => void) | null = null;
+    const listener = await CapacitorApp.addListener("appStateChange", (state) => {
+        isActive = state.isActive;
+        if (isActive) onActive?.();
+        else wasAsked = true;
+    });
+    try {
+        let retriesLeft = PROBE_RETRIES;
+        let waitedForAnswer = false;
+        for (;;) {
+            const startedAt = Date.now();
+            try {
+                return await send();
+            } catch (error) {
+                const failedQuickly = Date.now() - startedAt < QUICK_FAILURE_MS;
+                if (failedQuickly) await wait(PROBE_RETRY_MS);
+                if (wasAsked && !waitedForAnswer) {
+                    if (!isActive) await new Promise<void>((resolve) => { onActive = resolve; });
+                    waitedForAnswer = true;
+                    retriesLeft = PROBE_RETRIES_AFTER_PROMPT;
+                } else if (!failedQuickly || retriesLeft === 0) {
+                    if (!wasAsked && !isLocalNetworkAddress(serverUrl)) throw error;
+                    throw new Error(
+                        "Couldn't reach the WebDAV server. Check the address, and that Open Keep is on in the iPhone or iPad's Settings → Privacy & Security → Local Network.",
+                        { cause: error }
+                    );
+                }
+                retriesLeft--;
+            }
+        }
+    } finally {
+        void listener.remove();
+    }
+};
+
 /**
  * Checks the address and credentials before they're saved: reads the cloud key
  * file, which is there (200) or not yet (404). Throws a user-facing message.
  */
 export const probeWebDav = async (config: WebDavConfig): Promise<void> => {
-    const response = await webDavRequest(config, "GET", folderUrlFor(config) + ENCRYPTED_KEY_FILE_NAME);
+    const response = await requestThroughNetworkPrompt(
+        () => webDavRequest(config, "GET", folderUrlFor(config) + ENCRYPTED_KEY_FILE_NAME),
+        config.serverUrl
+    );
     if (isOk(response.status) || response.status === 404) return;
-    if (response.status === 401) throw new Error(t("The server didn't accept that username and password."));
-    if (response.status === 403) throw new Error(t("That account isn't allowed to use this folder."));
+    if (response.status === 401) throw new WebDavUserError(t("The server didn't accept that username and password."));
+    if (response.status === 403) throw new WebDavUserError(t("That account isn't allowed to use this folder."));
     if (response.status === 405 || response.status === 501) {
-        throw new Error(t("That address isn't a WebDAV folder. Check it in your server's settings."));
+        throw new WebDavUserError(t("That address isn't a WebDAV folder. Check it in your server's settings."));
     }
-    throw new Error(t("The WebDAV server answered with an error ({status}).", { status: response.status }));
+    throw new WebDavUserError(t("The WebDAV server answered with an error ({{status}}).", { status: response.status }));
+};
+
+const savingError = (error: unknown): Error => {
+    if (error instanceof WebDavBlockedError) {
+        return new WebDavUserError(
+            t("Open Keep can read from your WebDAV server, but your browser blocked saving to it. The server, or the proxy in front of it, has to allow PUT requests with these headers (CORS): {{headers}}", {
+                headers: "Authorization, Content-Type, If-Match, If-None-Match, If-Unmodified-Since",
+            }),
+            { cause: error }
+        );
+    }
+    if (error instanceof WebDavHttpError) {
+        if (error.status === 401 || error.status === 403) return new WebDavUserError(t("That account isn't allowed to use this folder."));
+        const known = describeWebDavError(error);
+        return new WebDavUserError(known ?? t("The WebDAV server answered with an error ({{status}}).", { status: error.status }));
+    }
+    return error as Error;
+};
+
+/** Tries again once when a browser request fails: CORS blocks it every time, a dropped connection doesn't. */
+const retryIfBlocked = async <T>(send: () => Promise<T>): Promise<T> => {
+    try {
+        return await send();
+    } catch (error) {
+        if (!(error instanceof WebDavBlockedError)) throw error;
+        return send();
+    }
+};
+
+/**
+ * Checks that the server can be saved to, before the details are kept: reading
+ * can work where saving doesn't, as with a CORS proxy that doesn't allow the
+ * conditional headers. Writes a small test file the way uploadNotes writes the
+ * notes, and throws a user-facing message when that can't be done.
+ *
+ * Then writes it again as if based on an older version, which the server should
+ * refuse (412). Returns false when it doesn't: it ignores the headers (several
+ * servers do) or a proxy drops them, so two devices saving at the same moment
+ * can overwrite each other there. Sync still works, so that isn't an error.
+ *
+ * Last, writes it based on the version it really has. A server that refuses that
+ * too would stop syncing at the first change, so that is an error.
+ *
+ * Only sends headers the next sync would, so a server that works isn't refused.
+ */
+export const checkWebDavSaving = async (config: WebDavConfig): Promise<boolean> => {
+    const testUrl = folderUrlFor(config) + TEST_FILE_NAME;
+    let written = false;
+    try {
+        const notes = await retryIfBlocked(() => webDavRequest(config, "GET", folderUrlFor(config) + NOTES_FILE_NAME));
+        const notesExist = isOk(notes.status);
+        try {
+            await retryIfBlocked(() =>
+                putFile(config, TEST_FILE_NAME, JSON.stringify({ test: 1 }), notesExist ? undefined : { "If-None-Match": "*" })
+            );
+        } catch (error) {
+            // One is already there (from an earlier check, or a try whose answer was lost), and the server noticed.
+            if (!(error instanceof WebDavPreconditionError)) throw error;
+        }
+        written = true;
+
+        const overwriteTestFile = async (headers: Record<string, string>) =>
+            (await retryIfBlocked(() => webDavRequest(config, "PUT", testUrl, { body: JSON.stringify({ test: 2 }), headers }))).status;
+
+        const version = notesExist ? notes : await retryIfBlocked(() => webDavRequest(config, "GET", testUrl));
+        const stale = onlyIfUnchanged(
+            matchableEtag(version.etag) && '"open-keep-older-version"',
+            version.lastModified && "Thu, 01 Jan 2015 00:00:00 GMT"
+        );
+        if (Object.keys(stale).length === 0) return false;
+        if (isOk(await overwriteTestFile(stale))) return false;
+
+        // Twice, as a write whose answer was lost changes the version. The ETag first, then Last-Modified, as the sync does.
+        for (let round = 0; round < 2; round++) {
+            const current = await retryIfBlocked(() => webDavRequest(config, "GET", testUrl));
+            for (const headers of [onlyIfUnchanged(matchableEtag(current.etag), null), onlyIfUnchanged(null, current.lastModified)]) {
+                if (Object.keys(headers).length > 0 && (await overwriteTestFile(headers)) !== 412) return true;
+            }
+        }
+        throw new WebDavUserError(
+            t("Your WebDAV server won't let Open Keep update files it has already saved, so your notes would stop syncing after the first change. Check the server's settings.")
+        );
+    } catch (error) {
+        throw savingError(error);
+    } finally {
+        if (written) {
+            await retryIfBlocked(() => webDavRequest(config, "DELETE", testUrl)).catch((error) => {
+                console.warn("[WebDAV] Couldn't delete the connection test file", error);
+            });
+        }
+    }
 };
 
 export const checkWebDavMasterKey = async (): Promise<{ exists: boolean; payload: string | null }> => {
@@ -371,6 +571,24 @@ export const checkWebDavMasterKey = async (): Promise<{ exists: boolean; payload
     const parsed = JSON.parse(response.body);
     const payload = typeof parsed === "string" ? parsed : JSON.stringify(parsed);
     return { exists: true, payload: normalizeCloudMasterKeyPayload(payload) };
+};
+
+/** The encryption password's key file as stored, or null when there is none. */
+export const checkWebDavMasterKeyV2 = async (): Promise<string | null> => {
+    const config = requireConfig();
+    const response = await webDavRequest(config, "GET", folderUrlFor(config) + V2_KEY_FILE_NAME);
+    if (response.status === 404) return null;
+    if (!isOk(response.status)) throw new WebDavHttpError(response.status);
+    return response.body;
+};
+
+const writeMasterKeyV2 = async (config: WebDavConfig, file: string | null): Promise<void> => {
+    if (file !== null) {
+        await putFile(config, V2_KEY_FILE_NAME, file);
+        return;
+    }
+    const response = await webDavRequest(config, "DELETE", folderUrlFor(config) + V2_KEY_FILE_NAME);
+    if (!isOk(response.status) && response.status !== 404) throw new WebDavHttpError(response.status);
 };
 
 interface RemoteNotes extends CloudNotes {
@@ -401,7 +619,7 @@ const downloadNotes = async (config: WebDavConfig): Promise<RemoteNotes> => {
         result = JSON.parse(text);
         readable = true;
     }
-    return { data: await parseSyncData(result), readable, exists: true, etag: strongEtag(response.etag), lastModified: response.lastModified };
+    return { data: await parseSyncData(result), readable, exists: true, etag: matchableEtag(response.etag), lastModified: response.lastModified };
 };
 
 /**
@@ -411,8 +629,8 @@ const downloadNotes = async (config: WebDavConfig): Promise<RemoteNotes> => {
  *
  * The version check is If-Match with the ETag. Many servers only hand out weak
  * ETags (W/"..."), typically because they compress responses, and If-Match
- * never matches those; then it falls back to If-Unmodified-Since with the
- * file's Last-Modified. That's only accurate to the second, so a write from
+ * never matches those; then, or when the server refuses its own ETag, it falls
+ * back to If-Unmodified-Since with the file's Last-Modified. That's only accurate to the second, so a write from
  * another device in the same second can still be overwritten, as it can with
  * no check at all.
  */
@@ -424,10 +642,8 @@ const uploadNotes = async (config: WebDavConfig, data: SyncData, basedOn?: Remot
         fileContent = JSON.stringify(encrypted);
     }
 
-    const headers: Record<string, string> = {};
-    if (basedOn?.exists && basedOn.etag) headers["If-Match"] = basedOn.etag;
-    else if (basedOn?.exists && basedOn.lastModified) headers["If-Unmodified-Since"] = basedOn.lastModified;
-    else if (basedOn && !basedOn.exists) headers["If-None-Match"] = "*";
+    let headers: Record<string, string> = {};
+    if (basedOn) headers = basedOn.exists ? onlyIfUnchanged(basedOn.etag, basedOn.lastModified) : { "If-None-Match": "*" };
 
     await putFile(config, NOTES_FILE_NAME, fileContent, headers);
 };
@@ -444,7 +660,7 @@ const uploadMasterKey = async (config: WebDavConfig, payload: string): Promise<v
 export const deleteRemoteData = async (): Promise<void> => {
     const config = readWebDavConfig();
     if (!config) return;
-    for (const fileName of [NOTES_FILE_NAME, ENCRYPTED_KEY_FILE_NAME]) {
+    for (const fileName of [NOTES_FILE_NAME, ENCRYPTED_KEY_FILE_NAME, V2_KEY_FILE_NAME]) {
         const response = await webDavRequest(config, "DELETE", folderUrlFor(config) + fileName);
         if (!isOk(response.status) && response.status !== 404) throw new WebDavHttpError(response.status);
     }
@@ -452,7 +668,7 @@ export const deleteRemoteData = async (): Promise<void> => {
 
 export const syncNotesWithWebDav = async (
     local: SyncData,
-    { masterKeyPayload, forceResolution, lastSyncStartedAt }: SyncNotesOptions
+    { masterKeyPayload, masterKeyV2, forceResolution, lastSyncStartedAt }: SyncNotesOptions
 ): Promise<SyncMergeResult> => {
     const config = requireConfig();
 
@@ -461,6 +677,7 @@ export const syncNotesWithWebDav = async (
             throw new Error("Refusing to overwrite cloud with an empty local set");
         }
         if (masterKeyPayload) await uploadMasterKey(config, masterKeyPayload);
+        if (masterKeyV2 !== undefined) await writeMasterKeyV2(config, masterKeyV2);
         await uploadNotes(config, local);
         return takeSide(local);
     }
@@ -470,6 +687,8 @@ export const syncNotesWithWebDav = async (
     }
 
     let keyUploaded = false;
+    let refusedEtag: string | null = null;
+    let etagsWork = true;
     for (let attempt = 1; ; attempt++) {
         let remote: RemoteNotes;
         try {
@@ -478,23 +697,29 @@ export const syncNotesWithWebDav = async (
             console.error("[WebDAV Sync] Could not download/parse remote notes, aborting sync to prevent data loss", e);
             throw e;
         }
+        // Refused, yet it's still the file's ETag: nothing changed, the server just never
+        // accepts it. Check Last-Modified instead, or every change would fail to sync.
+        if (refusedEtag && remote.etag === refusedEtag && remote.lastModified) etagsWork = false;
+        if (!etagsWork) remote.etag = null;
 
         const merged = mergeSyncData({ local, remote: remote.data, lastSyncStartedAt, now: Date.now(), logTag: "[WebDAV Sync]" });
 
-        if (masterKeyPayload && !keyUploaded) {
-            await uploadMasterKey(config, masterKeyPayload);
+        if (!keyUploaded) {
+            if (masterKeyPayload) await uploadMasterKey(config, masterKeyPayload);
+            if (masterKeyV2 !== undefined) await writeMasterKeyV2(config, masterKeyV2);
             keyUploaded = true;
         }
         if (isCloudCopyCurrent(merged, remote)) {
             console.log("[WebDAV Sync] Cloud already up to date, skipping upload");
-            return merged;
+            return { ...merged, remoteFormatVersion: remote.data.formatVersion };
         }
         try {
             await uploadNotes(config, merged, remote);
-            return merged;
+            return { ...merged, remoteFormatVersion: remote.data.formatVersion };
         } catch (e) {
             if (e instanceof WebDavPreconditionError && attempt < MAX_SYNC_ATTEMPTS) {
                 console.log("[WebDAV Sync] Notes changed on the server during sync, merging again");
+                refusedEtag = remote.etag;
                 continue;
             }
             throw e;
@@ -512,5 +737,7 @@ export const describeWebDavError = (error: unknown): string | null => {
         if (error.status === 507) return t("Your WebDAV server is out of space.");
         return null;
     }
-    return error instanceof UserFacingError ? error.message : null;
+    // Already worded for the user: can't reach the server, missing folder.
+    if (error instanceof WebDavUserError) return error.message;
+    return null;
 };

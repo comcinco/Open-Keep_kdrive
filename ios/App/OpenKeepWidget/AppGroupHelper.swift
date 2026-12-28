@@ -44,6 +44,11 @@ struct AppGroupHelper {
         sharedDefaults?.string(forKey: "widget_theme") ?? "system"
     }
 
+    /// The app's Language setting: "system" or a code from src/i18n/languages.ts (see AppText).
+    static var widgetLanguage: String {
+        sharedDefaults?.string(forKey: "widget_language") ?? "system"
+    }
+
     /// The widgets' colour theme: "light" and "dark" sets of "#RRGGBB" colours by
     /// name. Empty for the default colours.
     static var widgetColors: [String: [String: String]] {

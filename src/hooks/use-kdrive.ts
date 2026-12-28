@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
 import {
     checkKDriveMasterKey,
+    checkKDriveMasterKeyV2,
     clearKDriveConfig,
     describeKDriveError,
     KDRIVE_CONFIG_EVENT,
@@ -17,7 +18,7 @@ import type { SyncResult } from "@/lib/note-storage";
 import { runCloudSync, ForceResolution, clearKeepLocalPending } from "@/lib/cloud-sync-runner";
 import { useCloudSyncState, useLastSynced } from "@/lib/cloud-sync-state";
 import { showSuccess, showError } from "@/utils/toast";
-import { t } from "@/lib/i18n";
+import { t } from "@/i18n";
 
 const LAST_SYNCED_KEY = "kdrive-last-synced";
 
@@ -50,10 +51,11 @@ export const useKDrive = () => {
             provider: "kdrive",
             label: "kDrive",
             lastSyncedKey: LAST_SYNCED_KEY,
-            successMessage: t("Notes synced with kDrive!"),
-            failureMessage: t("kDrive sync failed."),
+            successMessage: t("Notes synced with {{provider}}!", { provider: "kDrive" }),
+            failureMessage: t("{{provider}} sync failed.", { provider: "kDrive" }),
             permissionMessage: t("kDrive didn't allow Open Keep to use that folder. Check your access to it, then sync again."),
             checkMasterKey: checkKDriveMasterKey,
+            checkMasterKeyV2: checkKDriveMasterKeyV2,
             syncNotes: syncNotesWithKDrive,
             classifyError: (error) => {
                 if (!(error instanceof KDriveHttpError)) return null;
@@ -112,6 +114,6 @@ export const useKDrive = () => {
         isSyncing,
         lastSynced,
         isConnected: !!config,
-        userEmail: config?.folderName ? t("Folder: {name}", { name: config.folderName }) : null,
+        userEmail: config?.folderName ? t("Folder: {{name}}", { name: config.folderName }) : null,
     }), [connect, sync, disconnect, isSyncing, lastSynced, config]);
 };

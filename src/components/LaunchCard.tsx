@@ -1,5 +1,6 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React, { useCallback, useEffect, useState } from "react";
+import { t } from "@/i18n";
 import ChangelogDialog from "./ChangelogDialog";
 import FeedbackDialog from "./FeedbackDialog";
 import PromptCard from "./PromptCard";
@@ -10,14 +11,18 @@ import {
   FEEDBACK_PROMPT,
   KOFI_URL,
   SUPPORT_PROMPT,
+  canLinkToKofi,
   recordLaunch,
   snoozeLaunchPrompt,
 } from "@/lib/launch-prompts";
 import { isUsageReportingEnabled } from "@/lib/build-flavor";
 import { submitFeedback } from "@/lib/usage-reporting";
 import { isPlayBillingAvailable } from "@/lib/play-billing";
-import { readCachedEntitlements, refreshPurchases } from "@/lib/subscriptions";
-import { t } from "@/lib/i18n";
+import {
+  ENTITLEMENTS_CHANGED_EVENT,
+  readCachedEntitlements,
+  refreshPurchases,
+} from "@/lib/subscriptions";
 
 type LaunchCardKind = "update" | "feedback" | "support" | null;
 
@@ -37,7 +42,7 @@ const pickLaunchCard = (): LaunchCardKind => {
     // Self-hosted builds have nowhere to send feedback.
     if (isUsageReportingEnabled && recordLaunch(FEEDBACK_PROMPT, now, card === null)) card = "feedback";
     // Supporters aren't asked; their launches still count, in case they stop.
-    const canAskForSupport = card === null && !readCachedEntitlements().supporter;
+    const canAskForSupport = card === null && canLinkToKofi() && !readCachedEntitlements().supporter;
     if (recordLaunch(SUPPORT_PROMPT, now, canAskForSupport)) card = "support";
     launchCard = card;
   }
@@ -76,6 +81,21 @@ const LaunchCard: React.FC = () => {
     setCard(null);
   }, []);
 
+  // The card was picked from what this device last remembered, so a Supporter on
+  // a new install (or after clearing data) isn't known until Play answers. Drop
+  // the card as soon as it does.
+  useEffect(() => {
+    if (card !== "support") return;
+    const dropIfSupporter = () => {
+      if (!readCachedEntitlements().supporter) return;
+      launchCard = null;
+      setLeaving(true);
+    };
+    dropIfSupporter();
+    window.addEventListener(ENTITLEMENTS_CHANGED_EVENT, dropIfSupporter);
+    return () => window.removeEventListener(ENTITLEMENTS_CHANGED_EVENT, dropIfSupporter);
+  }, [card]);
+
   // A remount within the delay (e.g. a layout switch) re-arms it; the launch is
   // only used up once the dialog actually opens.
   useEffect(() => {
@@ -108,7 +128,7 @@ const LaunchCard: React.FC = () => {
             setIsChangelogOpen(true);
           }}
         >
-          {t("Open Keep was just updated to {version}. Would you like to see the release notes?", { version: __APP_VERSION__ })}
+          {t("Open Keep was just updated to {{version}}. Would you like to see the release notes?", { version: __APP_VERSION__ })}
         </PromptCard>
       )}
       {card === "support" && (

@@ -1,5 +1,6 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React, { useState, useRef, useEffect, useCallback } from "react";
+import { t } from "@/i18n";
 import { Note } from "@/types/note";
 import { cn, safeRandomUUID } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -72,7 +73,6 @@ import { expectExternalActivity } from "@/lib/app-relock";
 import { TITLE_MAX, BODY_MAX, IMAGES_PER_NOTE_MAX } from "@/lib/note-limits";
 import { handleImagePaste, PASTE_DENIED_MESSAGE, type PastedImages } from "@/lib/clipboard-images";
 import { toast } from "sonner";
-import { t } from "@/lib/i18n";
 
 interface InlineNoteCreatorProps {
   onSaveNote: (note: Note) => Promise<boolean> | void;
@@ -169,7 +169,8 @@ export const InlineNoteCreator: React.FC<InlineNoteCreatorProps> = ({
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: false }),
-      Placeholder.configure({ placeholder: t("Take a note...") }),
+      // A function, so it follows a change of language.
+      Placeholder.configure({ placeholder: () => t("Take a note...") }),
       CustomLink.configure(LINK_OPTIONS),
       CharacterCount.configure({ limit: BODY_MAX }),
       HardBreakOnEnter,
@@ -416,7 +417,7 @@ export const InlineNoteCreator: React.FC<InlineNoteCreatorProps> = ({
       return;
     }
     const room = IMAGES_PER_NOTE_MAX - images.length;
-    if (files.length > room) toast.error(t("Maximum {max} images per note", { max: IMAGES_PER_NOTE_MAX }));
+    if (files.length > room) toast.error(t("Maximum {{count}} images per note", { count: IMAGES_PER_NOTE_MAX }));
     for (const file of files.slice(0, Math.max(room, 0))) {
       try {
         const imgPath = await saveImage(file);
@@ -543,7 +544,7 @@ export const InlineNoteCreator: React.FC<InlineNoteCreatorProps> = ({
               <button
                 type="button"
                 onClick={() => handleRemoveImage(img)}
-                className="group/remove absolute top-0 right-0 h-12 w-12 flex items-start justify-end p-1"
+                className="group/remove absolute top-0 end-0 h-12 w-12 flex items-start justify-end p-1"
               >
                 <span className="bg-scrim/60 group-hover/remove:bg-scrim/80 text-on-scrim rounded-full p-1 opacity-80 group-hover:opacity-100 transition-[opacity,background-color]">
                   <X className="h-3.5 w-3.5" />
@@ -565,7 +566,7 @@ export const InlineNoteCreator: React.FC<InlineNoteCreatorProps> = ({
           onChange={(e) => setTitle(e.target.value)}
           placeholder={t("Title")}
           dir="auto"
-          className="bg-transparent border-none outline-none focus:outline-none focus-visible:ring-0 text-text-primary dark:text-text-primary placeholder:text-muted-foreground text-base sm:text-lg font-semibold flex-1 min-w-0"
+          className="own-words bg-transparent border-none outline-none focus:outline-none focus-visible:ring-0 text-text-primary dark:text-text-primary placeholder:text-muted-foreground text-base sm:text-lg font-semibold flex-1 min-w-0"
         />
 
         <UndoRedoButtons editor={editor} isListMode={isListMode} list={checklistHistory} />
@@ -667,7 +668,7 @@ export const InlineNoteCreator: React.FC<InlineNoteCreatorProps> = ({
                   setReminder(undefined);
                   setRecurrence(undefined);
                 }}
-                className="hover:text-text-primary ml-0.5"
+                className="hover:text-text-primary ms-0.5"
               >
                 <X className="h-3 w-3" />
                 <span className="sr-only">{t("Remove reminder")}</span>
@@ -684,9 +685,9 @@ export const InlineNoteCreator: React.FC<InlineNoteCreatorProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  setSelectedTags((prev) => prev.filter((t) => t !== tag))
+                  setSelectedTags((prev) => prev.filter((other) => other !== tag))
                 }
-                className="hover:text-text-primary ml-0.5"
+                className="hover:text-text-primary ms-0.5"
               >
                 <X className="h-3 w-3" />
                 <span className="sr-only">{t("Remove label")}</span>
@@ -933,7 +934,7 @@ export const InlineNoteCreator: React.FC<InlineNoteCreatorProps> = ({
         )}
         onTagToggle={(tag) => {
           setSelectedTags((prev) =>
-            prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+            prev.includes(tag) ? prev.filter((other) => other !== tag) : [...prev, tag]
           );
         }}
         onCreateTag={onCreateTag}

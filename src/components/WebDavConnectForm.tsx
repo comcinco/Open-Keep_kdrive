@@ -1,6 +1,8 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React, { useState } from "react";
 import { Capacitor } from "@capacitor/core";
+import { t } from "@/i18n";
+import { Rich } from "@/i18n/react";
 import { isDesktopApp } from "@/lib/platform";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,8 +10,6 @@ import { Label } from "@/components/ui/label";
 import { Info, Loader2 } from "lucide-react";
 import { readWebDavFormDefaults } from "@/lib/webdav";
 import type { WebDavConnectInput } from "@/hooks/use-webdav";
-import { t } from "@/lib/i18n";
-import Trans from "@/components/Trans";
 
 interface WebDavConnectFormProps {
   onConnect: (input: WebDavConnectInput) => Promise<void>;
@@ -62,6 +62,7 @@ const WebDavConnectForm: React.FC<WebDavConnectFormProps> = ({ onConnect, onCanc
           autoComplete="url"
           autoCapitalize="off"
           spellCheck={false}
+          dir="ltr"
           placeholder="https://cloud.example.com/remote.php/dav/files/you/"
           value={serverUrl}
           onChange={(e) => setServerUrl(e.target.value)}
@@ -75,6 +76,7 @@ const WebDavConnectForm: React.FC<WebDavConnectFormProps> = ({ onConnect, onCanc
         <Label htmlFor="webdav-folder">{t("Folder")}</Label>
         <Input
           id="webdav-folder"
+          dir="auto"
           autoCapitalize="off"
           spellCheck={false}
           value={folder}
@@ -88,6 +90,7 @@ const WebDavConnectForm: React.FC<WebDavConnectFormProps> = ({ onConnect, onCanc
         <Label htmlFor="webdav-username">{t("Username")}</Label>
         <Input
           id="webdav-username"
+          dir="auto"
           autoFocus={firstEmpty === "username"}
           autoComplete="username"
           autoCapitalize="off"
@@ -118,9 +121,8 @@ const WebDavConnectForm: React.FC<WebDavConnectFormProps> = ({ onConnect, onCanc
               {t("In a browser, your server has to allow Open Keep to connect. Browsers block a website from talking to another site's server unless that server allows it (CORS), and Nextcloud doesn't by default.")}
             </p>
             <p>
-              <Trans
-                text="On Nextcloud, an admin can install the <link>WebAppPassword</link> app and add <origin>{origin}</origin> to its allowed origins for WebDAV/CalDAV."
-                values={{ origin: window.location.origin }}
+              <Rich
+                text={t("On Nextcloud, an admin can install the <link>WebAppPassword</link> app and add <origin>{{origin}}</origin> to its allowed origins for WebDAV/CalDAV.", { origin: window.location.origin })}
                 tags={{
                   link: (text) => (
                     <a
@@ -132,17 +134,17 @@ const WebDavConnectForm: React.FC<WebDavConnectFormProps> = ({ onConnect, onCanc
                       {text}
                     </a>
                   ),
-                  origin: (text) => <span className="break-words font-medium">{text}</span>,
+                  origin: (text) => <span className="break-words font-medium" dir="ltr">{text}</span>,
                 }}
               />
             </p>
-            <p>{t("The Android, iOS and Windows apps don't have this limit.")}</p>
+            <p>{t("The phone and desktop apps don't have this limit.")}</p>
           </div>
         </div>
       )}
       <div className="flex flex-col gap-2 mt-1">
         <Button type="submit" disabled={busy || !serverUrl.trim() || !username.trim() || !password}>
-          {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
           {t("Connect")}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>

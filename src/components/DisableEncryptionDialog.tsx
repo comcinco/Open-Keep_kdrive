@@ -1,5 +1,6 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React, { useState, useEffect } from "react";
+import { t } from "@/i18n";
 import {
     Dialog,
     DialogContent,
@@ -12,12 +13,14 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { showSuccess, showError } from "@/utils/toast";
 import { ArrowLeft, Unlock } from "lucide-react";
-import { disableEncryption, verifyEncryptionPin } from "@/lib/encryption-pin";
-import { getLockRemainingMs, recordFailedAttempt, clearFailedAttempts, formatLockRemaining } from "@/lib/pin-attempts";
+import { requestCloudSync } from "@/lib/cloud-sync-state";
+import { disableEncryption } from "@/lib/encryption-pin";
+import { checkEncryptionPassword, isV2Migrated } from "@/lib/cloud-key-v2";
+import { getSessionPin, isPinKeyEnabled } from "@/lib/pin";
+import { getLockRemainingMs, recordFailedAttempt, clearFailedAttempts, lockoutMessage } from "@/lib/pin-attempts";
 import { BIOMETRICS_ENABLED_KEY, isAppLockEnabled } from "@/lib/pin";
 import { useBackToClose } from "@/hooks/use-back-to-close";
 import { hasNativeStorage } from "@/lib/platform";
-import { t } from "@/lib/i18n";
 
 // On web, notes in this browser's storage were never encrypted (C1-21), so only
 // images and the cloud copy change. Android, iOS and desktop keep notes in SQLCipher either way.
@@ -44,34 +47,37 @@ const DisableEncryptionDialog: React.FC<DisableEncryptionDialogProps> = ({ isOpe
     useBackToClose("disable-encryption", isOpen, onClose);
 
     const handleDisable = async () => {
-        if (!currentPin) {
-            showError(t("Please enter your current PIN"));
-            return;
-        }
+        if (!currentPin) return;
 
         const lockRemaining = getLockRemainingMs();
         if (lockRemaining > 0) {
-            showError(t("Too many attempts. Try again in {time}.", { time: formatLockRemaining(lockRemaining) }));
+            showError(lockoutMessage(lockRemaining));
             return;
         }
 
         setIsLoading(true);
         try {
-            // Verified by unwrapping the key with it, not by comparing to a stored copy.
-            if (!(await verifyEncryptionPin(currentPin))) {
+            // Verified by unwrapping a key file with it. With none to check against:
+            // set up before the split and not synced since, the password is still this
+            // device's PIN; otherwise a password changed elsewhere, which this device
+            // can't check (turning encryption off needs no secret anyway).
+            const known = await checkEncryptionPassword(currentPin);
+            const sessionPin = isPinKeyEnabled() ? getSessionPin() : null;
+            if (!(known ?? (sessionPin && !isV2Migrated() ? currentPin.trim() === sessionPin : true))) {
                 const state = recordFailedAttempt();
                 showError(
                     state.locked
-                        ? t("Too many attempts. Try again in {time}.", { time: formatLockRemaining(state.remainingMs) })
-                        : t("Current PIN is incorrect")
+                        ? lockoutMessage(state.remainingMs)
+                        : t("Current encryption password is incorrect")
                 );
                 return;
             }
             clearFailedAttempts();
 
-            // Re-key to the transparent empty PIN. If App Lock is on it stays on,
-            // with the same PIN, now checked against a verifier instead.
-            await disableEncryption(currentPin);
+            // The cloud copy is uploaded unencrypted from the next sync. App Lock and its PIN stay as they are.
+            await disableEncryption();
+            // Other devices learn of it from the cloud copy, so send that now.
+            requestCloudSync();
 
             showSuccess(t("Encryption disabled successfully"));
             onSuccess();
@@ -90,9 +96,9 @@ const DisableEncryptionDialog: React.FC<DisableEncryptionDialogProps> = ({ isOpe
                 aria-describedby={undefined}
                 className="w-[calc(100%-2rem)] sm:max-w-[425px] rounded-dialog text-text-primary"
             >
-                <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-left">
-                    <Button variant="ghost" size="icon" onClick={onClose} className="touch-target shrink-0 mt-0 h-8 w-8">
-                        <ArrowLeft className="h-5 w-5 text-secondary" />
+                <DialogHeader className="flex flex-row items-center gap-2 space-y-0 text-start">
+                    <Button variant="ghost" size="icon" onClick={onClose} className="-ms-2 shrink-0">
+                        <ArrowLeft className="h-5 w-5 text-secondary rtl:-scale-x-100" />
                         <span className="sr-only">{t("Back")}</span>
                     </Button>
                     <DialogTitle>{t("Disable Encryption")}</DialogTitle>
@@ -104,10 +110,8 @@ const DisableEncryptionDialog: React.FC<DisableEncryptionDialogProps> = ({ isOpe
                         </div>
                         <DialogDescription className="text-sm">
                             {isNative
-                                ? t("Your notes stay encrypted on this device, but with a key anyone with a copy of the app could derive. Anything you sync to the cloud will be uploaded unencrypted.")
+                                ? t("Anything you sync to the cloud will be uploaded unencrypted, and images on this device will no longer be encrypted.")
                                 : t("Images stored in this browser will no longer be encrypted, and anything you sync to the cloud will be uploaded unencrypted.")}
-                            {/* disableEncryption keeps App Lock (and biometrics) only if App Lock
-                                was on; otherwise it turns both off, so say only what's true (C2-37). */}
                             {isAppLockEnabled() && (
                                 <>
                                     <br />
@@ -121,12 +125,11 @@ const DisableEncryptionDialog: React.FC<DisableEncryptionDialogProps> = ({ isOpe
                     </div>
 
                     <div className="flex flex-col gap-2">
-                        <Label htmlFor="current-pin">{t("Current PIN")}</Label>
+                        <Label htmlFor="current-pin">{t("Current encryption password")}</Label>
                         <Input
                             id="current-pin"
                             type="password"
-                            inputMode="numeric"
-                            pattern="[0-9]*"
+                            autoComplete="current-password"
                             value={currentPin}
                             onChange={(e) => setCurrentPin(e.target.value)}
                             onKeyDown={(e) => {
@@ -134,9 +137,7 @@ const DisableEncryptionDialog: React.FC<DisableEncryptionDialogProps> = ({ isOpe
                                     handleDisable();
                                 }
                             }}
-                            placeholder={t("Enter current PIN to confirm")}
                             disabled={isLoading}
-                            maxLength={6}
                         />
                     </div>
                 </div>

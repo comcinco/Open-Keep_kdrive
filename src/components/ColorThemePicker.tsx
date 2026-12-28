@@ -3,7 +3,7 @@ import React from "react";
 import { Check } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { COLOR_THEMES, findColorTheme, swatchColors } from "@/lib/color-themes";
-import { t } from "@/lib/i18n";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 interface ColorThemePickerProps {

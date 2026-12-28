@@ -1,5 +1,6 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React from "react";
+import { t } from "@/i18n";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,9 +17,9 @@ import { useOneDrive } from "@/hooks/use-one-drive";
 import { useWebDav } from "@/hooks/use-webdav";
 import { useKDrive } from "@/hooks/use-kdrive";
 import { useDropbox } from "@/hooks/use-dropbox";
+import { useFolderSync } from "@/hooks/use-folder-sync";
 
 import type { SortMode } from "@/lib/note-order";
-import { t } from "@/lib/i18n";
 
 interface TopBarProps {
     searchTerm: string;
@@ -47,6 +48,7 @@ const TopBar: React.FC<TopBarProps> = ({
     const oneDrive = useOneDrive();
     const dropbox = useDropbox();
     const webDav = useWebDav();
+    const folderSync = useFolderSync();
     const kDrive = useKDrive();
 
     const activeService = React.useMemo(() => {
@@ -54,9 +56,10 @@ const TopBar: React.FC<TopBarProps> = ({
         if (oneDrive.isConnected) return { ...oneDrive, name: "OneDrive" };
         if (dropbox.isConnected) return { ...dropbox, name: "Dropbox" };
         if (webDav.isConnected) return { ...webDav, name: "WebDAV" };
+        if (folderSync.isConnected) return { ...folderSync, name: "Folder" };
         if (kDrive.isConnected) return { ...kDrive, name: "kDrive" };
         return null;
-    }, [googleDrive.isConnected, oneDrive.isConnected, dropbox.isConnected, webDav.isConnected, kDrive.isConnected, googleDrive, oneDrive, dropbox, webDav, kDrive]);
+    }, [googleDrive.isConnected, oneDrive.isConnected, dropbox.isConnected, webDav.isConnected, folderSync.isConnected, kDrive.isConnected, googleDrive, oneDrive, dropbox, webDav, folderSync, kDrive]);
 
     const [justSynced, setJustSynced] = React.useState(false);
     const justSyncedTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -70,6 +73,11 @@ const TopBar: React.FC<TopBarProps> = ({
     // Only some sync services expose isTokenExpired.
     const isTokenExpired = (svc: object): boolean =>
         'isTokenExpired' in svc && !!svc.isTokenExpired;
+    // The browser closed the sync folder (this button's click gets it back), or it can't be
+    // opened (the click says what to do). Android takes access away for good when a folder is
+    // moved or renamed, so without this, syncing would stop unnoticed.
+    const isFolderClosed = folderSync.isConnected && (folderSync.status === "permission" || folderSync.status === "unavailable");
+    const needsClick = !!activeService && (isTokenExpired(activeService) || isFolderClosed);
 
     const handleSync = async () => {
         if (!activeService) return;
@@ -93,30 +101,31 @@ const TopBar: React.FC<TopBarProps> = ({
     const showSyncButton = isWeb && activeService;
 
     return (
-        <div className={cn("flex items-center gap-2 px-4 py-2 pt-[calc(0.5rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] border-b bg-background sticky top-0 z-50", className)}>
-            <div className="flex items-center gap-2 min-w-max">
+        <div className={cn("flex items-center gap-2 px-3 sm:px-4 py-2 pt-[calc(0.5rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] bg-background sticky top-0 z-50", className)}>
+            <div className="flex items-center gap-2 min-w-0">
                 {startAdornment}
             </div>
 
-            <div className="relative flex-grow max-w-3xl mx-auto">
-                <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <div className="relative flex-grow shrink-[100] min-w-[9rem] sm:min-w-[10rem] max-w-3xl mx-auto">
+                <Search className="pointer-events-none absolute start-4 top-1/2 h-6 w-6 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                 <Input
                     type="text"
                     placeholder={t("Search")}
                     dir="auto"
-                    className="w-full h-14 rounded-full border-0 bg-surface-container-high text-card-foreground shadow-elevation-0 pl-12 pr-28 text-body-lg"
+                    className="w-full h-14 rounded-full border-0 bg-surface-container-high text-card-foreground shadow-elevation-0 own-words pl-12 pr-24 sm:pr-28 rtl:pl-24 sm:rtl:pl-28 rtl:pr-12 text-body-lg"
                     value={searchTerm}
                     onChange={(e) => onSearchChange(e.target.value)}
                 />
-                <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center">
+                <div className="absolute end-1 top-1/2 -translate-y-1/2 flex items-center">
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-12 w-12 text-muted-foreground hover:text-text-primary"
+                                className="h-11 w-11 sm:h-12 sm:w-12 text-muted-foreground hover:text-text-primary"
+                                aria-label={t("Sort notes")}
                             >
-                                <ArrowUpDown className="h-4 w-4" />
+                                <ArrowUpDown />
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-40">
@@ -139,7 +148,7 @@ const TopBar: React.FC<TopBarProps> = ({
                                 className="flex items-center justify-between"
                             >
                                 {/* The order you dragged notes into (docs/plans/custom-note-order.md). */}
-                                <span>{t("Custom")}</span>
+                                <span>{t("Custom", { context: "order" })}</span>
                                 {sortMode === "custom" && <Check className="h-4 w-4" />}
                             </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -147,45 +156,48 @@ const TopBar: React.FC<TopBarProps> = ({
                     <Button
                         variant="ghost"
                         size="icon"
-                        className="h-12 w-12 text-muted-foreground hover:text-text-primary"
+                        className="h-11 w-11 sm:h-12 sm:w-12 text-muted-foreground hover:text-text-primary"
+                        aria-label={viewMode === "grid" ? t("List view") : t("Grid view")}
                         onClick={() => onViewModeChange(viewMode === "grid" ? "list" : "grid")}
                     >
-                        {viewMode === "grid" ? <List className="h-4 w-4" /> : <LayoutGrid className="h-4 w-4" />}
+                        {viewMode === "grid" ? <List /> : <LayoutGrid />}
                     </Button>
                 </div>
             </div>
 
             {showSyncButton && (
                 <Button
-                    variant={isTokenExpired(activeService) ? "destructive" : "ghost"}
+                    variant={needsClick ? "destructive" : "ghost"}
                     size="sm"
                     onClick={handleSync}
                     disabled={activeService.isSyncing}
                     className={cn(
-                        "flex-shrink-0 justify-center text-muted-foreground transition-colors duration-md3-short4 ease-md3-standard min-w-[150px]",
-                        isTokenExpired(activeService) && "bg-warning hover:bg-warning/90 text-warning-foreground",
+                        "flex-shrink-0 justify-center text-muted-foreground min-w-[150px]",
+                        needsClick && "bg-warning hover:bg-warning/90 text-warning-foreground",
                         justSynced && "bg-success hover:bg-success text-success-foreground"
                     )}
                 >
                     {activeService.isSyncing ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <Loader2 className="me-2 h-4 w-4 animate-spin" />
                     ) : justSynced ? (
-                        <Check className="mr-2 h-4 w-4" />
+                        <Check className="me-2 h-4 w-4" />
                     ) : (
-                        <CloudSync className="mr-2 h-4 w-4" />
+                        <CloudSync className="me-2 h-4 w-4" />
                     )}
                     {activeService.isSyncing
                         ? t("Syncing...")
                         : justSynced
                             ? t("Synced")
-                            : isTokenExpired(activeService)
-                                ? t("Session Expired")
-                                : t("Sync")}
+                            : isFolderClosed
+                                ? t("Reconnect Folder")
+                                : needsClick
+                                    ? t("Session Expired")
+                                    : t("Sync")}
                 </Button>
             )}
 
-            <Button variant="ghost" size="icon" onClick={onSettingsClick} className="flex-shrink-0">
-                <Settings className="h-6 w-6 text-muted-foreground" />
+            <Button variant="ghost" size="icon" onClick={onSettingsClick} className="flex-shrink-0" aria-label={t("Settings")}>
+                <Settings className="text-muted-foreground" />
             </Button>
         </div>
     );

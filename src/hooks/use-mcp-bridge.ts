@@ -25,6 +25,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Note } from "@/types/note";
 import { looksLikeHtml, plainTextToHtml } from "@/utils/note-markdown-format";
 import { showSuccess } from "@/utils/toast";
+import { t } from "@/i18n";
 import { safeRandomUUID } from "@/lib/utils";
 import { readCustomTags } from "@/lib/custom-tags";
 import { syncReminderWithBin } from "@/utils/reminder";
@@ -35,7 +36,6 @@ import {
   addChecklistItems, ChecklistEdit, editChecklistItem, isChecklistNote, newChecklist, removeChecklistItemsByText, replaceChecklist, setChecklistItemsChecked,
 } from "@/lib/mcp-bridge/checklist-ops";
 import { BridgeErrorCode, BridgeOp, BridgeRequest, BridgeResponse, NoteFull, NoteSummary, TagInfo } from "@/lib/mcp-bridge/protocol";
-import { t, tn } from "@/lib/i18n";
 
 // Base of the port range. Each MCP client runs its own copy of the server
 // and takes the first free port from here, so the app connects across the
@@ -142,12 +142,6 @@ function withTag(tags: string[], tag: string): string[] {
 
 function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? (value as unknown[]).filter((v): v is string => typeof v === "string") : [];
-}
-
-function addedLabel(op: "append_to_note" | "prepend_to_note", title: string): string {
-  return op === "append_to_note"
-    ? t("Claude added to \"{title}\"", { title })
-    : t("Claude added to the start of \"{title}\"", { title });
 }
 
 export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDeleteTag, handleSetLabel }: McpBridgeHandlers): McpBridgeState {
@@ -336,7 +330,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         const counts = new Map<string, number>();
         for (const n of currentNotes) {
           if (n.isDeleted) continue;
-          for (const t of n.tags) counts.set(t, (counts.get(t) || 0) + 1);
+          for (const tag of n.tags) counts.set(tag, (counts.get(tag) || 0) + 1);
         }
         const tags: TagInfo[] = Array.from(counts, ([name, noteCount]) => ({ name, noteCount }));
         return tags;
@@ -361,7 +355,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
       case "create_note": {
         const title = String(params.title ?? "").trim();
         if (!title) throw { code: "INVALID_PARAMS", message: "title is required." };
-        const extraTags = Array.isArray(params.tags) ? (params.tags as unknown[]).filter((t): t is string => typeof t === "string") : [];
+        const extraTags = Array.isArray(params.tags) ? (params.tags as unknown[]).filter((v): v is string => typeof v === "string") : [];
         const text = params.content ? String(params.content) : "";
         const checklist = newChecklist(text);
         const now = Date.now();
@@ -377,7 +371,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
           updatedAt: now,
         };
         const trimmed = await saveNote(newNote);
-        recordActivity(t("Claude created \"{title}\"", { title }), async () => {
+        recordActivity(t("Claude created \"{{title}}\"", { title }), async () => {
           // Undoing a create moves it to the bin, same as any other
           // delete -- recoverable, never a silent hard-remove. It bins the
           // note as it is now, so edits the user made since go with it to
@@ -410,7 +404,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
           updatedAt: Date.now(),
         };
         const trimmed = await saveNote(updated);
-        recordActivity(t("Claude edited \"{title}\"", { title: updated.title }), async () => { await saveNote({ ...before, updatedAt: undoUpdatedAt(before.id) }); });
+        recordActivity(t("Claude edited \"{{title}}\"", { title: updated.title }), async () => { await saveNote({ ...before, updatedAt: undoUpdatedAt(before.id) }); });
         return { note: toFull(updated), trimmed };
       }
 
@@ -421,14 +415,23 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         if (!text) throw { code: "INVALID_PARAMS", message: "text is required." };
         if (isChecklistNote(note)) {
           const edit = addChecklistItems(note.content, [text], { position: op === "append_to_note" ? "end" : "start" });
-          return saveChecklistEdit(note, edit, addedLabel(op, note.title));
+          return saveChecklistEdit(
+            note,
+            edit,
+            op === "append_to_note"
+              ? t("Claude added to \"{{title}}\"", { title: note.title })
+              : t("Claude added to the start of \"{{title}}\"", { title: note.title }),
+          );
         }
         const fragment = toHtmlIfPlain(text);
         const before = { ...note };
         const newContent = op === "append_to_note" ? note.content + fragment : fragment + note.content;
         const updated: Note = { ...note, content: newContent, tags: withTag(note.tags, AI_EDITED_TAG), updatedAt: Date.now() };
         const trimmed = await saveNote(updated);
-        recordActivity(addedLabel(op, updated.title), async () => { await saveNote({ ...before, updatedAt: undoUpdatedAt(before.id) }); });
+        const label = op === "append_to_note"
+          ? t("Claude added to \"{{title}}\"", { title: updated.title })
+          : t("Claude added to the start of \"{{title}}\"", { title: updated.title });
+        recordActivity(label, async () => { await saveNote({ ...before, updatedAt: undoUpdatedAt(before.id) }); });
         return { note: toFull(updated), trimmed };
       }
 
@@ -438,7 +441,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
           position: params.position === "start" ? "start" : "end",
           parent: typeof params.parent === "string" ? params.parent : undefined,
         });
-        return saveChecklistEdit(note, edit, tn(edit.count, "Claude added {count} item to \"{title}\"", "Claude added {count} items to \"{title}\"", { title: note.title }));
+        return saveChecklistEdit(note, edit, t("Claude added {{count}} items to \"{{title}}\"", { count: edit.count, title: note.title }));
       }
 
       case "check_checklist_items": {
@@ -448,14 +451,14 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         const checked = params.checked !== false;
         const edit = setChecklistItemsChecked(note.content, items, checked);
         return saveChecklistEdit(note, edit, checked
-          ? tn(edit.count, "Claude ticked {count} item in \"{title}\"", "Claude ticked {count} items in \"{title}\"", { title: note.title })
-          : tn(edit.count, "Claude unticked {count} item in \"{title}\"", "Claude unticked {count} items in \"{title}\"", { title: note.title }));
+          ? t("Claude ticked {{count}} items in \"{{title}}\"", { count: edit.count, title: note.title })
+          : t("Claude unticked {{count}} items in \"{{title}}\"", { count: edit.count, title: note.title }));
       }
 
       case "edit_checklist_item": {
         const note = requireChecklist(params.id);
         const edit = editChecklistItem(note.content, String(params.item ?? ""), String(params.text ?? ""));
-        return saveChecklistEdit(note, edit, t("Claude edited an item in \"{title}\"", { title: note.title }));
+        return saveChecklistEdit(note, edit, t("Claude edited an item in \"{{title}}\"", { title: note.title }));
       }
 
       case "remove_checklist_items": {
@@ -463,7 +466,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         const items = stringArray(params.items);
         if (items.length === 0) throw { code: "INVALID_PARAMS", message: "items must be a non-empty array." };
         const edit = removeChecklistItemsByText(note.content, items);
-        return saveChecklistEdit(note, edit, tn(edit.count, "Claude removed {count} item from \"{title}\"", "Claude removed {count} items from \"{title}\"", { title: note.title }));
+        return saveChecklistEdit(note, edit, t("Claude removed {{count}} items from \"{{title}}\"", { count: edit.count, title: note.title }));
       }
 
       case "delete_note": {
@@ -483,7 +486,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         };
         await saveNote(updated);
         await syncReminderWithBin(updated);
-        recordActivity(t("Claude deleted \"{title}\"", { title: note.title }), async () => {
+        recordActivity(t("Claude deleted \"{{title}}\"", { title: note.title }), async () => {
           const restored = { ...before, updatedAt: undoUpdatedAt(before.id) };
           await saveNote(restored);
           await syncReminderWithBin(restored);
@@ -495,19 +498,20 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
       case "remove_tags_from_note": {
         const note = findNote(params.id);
         if (!note || note.isDeleted) throw { code: "NOT_FOUND", message: "No note with that id." };
-        const tagsParam = Array.isArray(params.tags) ? (params.tags as unknown[]).filter((t): t is string => typeof t === "string") : [];
+        const tagsParam = Array.isArray(params.tags) ? (params.tags as unknown[]).filter((v): v is string => typeof v === "string") : [];
         if (tagsParam.length === 0) throw { code: "INVALID_PARAMS", message: "tags must be a non-empty array." };
         const before = { ...note };
         const newTags = op === "add_tags_to_note"
           ? Array.from(new Set([...note.tags, ...tagsParam]))
-          : note.tags.filter((t) => !tagsParam.includes(t));
+          : note.tags.filter((tag) => !tagsParam.includes(tag));
         const updated: Note = { ...note, tags: newTags, updatedAt: Date.now() };
         await saveNote(updated);
         // Undo puts back the tags only, as the bulk label ops do, so an edit
         // the user made to the note since is kept (C3-35).
-        recordActivity(op === "add_tags_to_note"
-          ? t("Claude tagged \"{title}\"", { title: updated.title })
-          : t("Claude untagged \"{title}\"", { title: updated.title }), async () => { await restoreTags([before]); });
+        const label = op === "add_tags_to_note"
+          ? t("Claude tagged \"{{title}}\"", { title: updated.title })
+          : t("Claude untagged \"{{title}}\"", { title: updated.title });
+        recordActivity(label, async () => { await restoreTags([before]); });
         return toFull(updated);
       }
 
@@ -520,7 +524,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         const toExisted = readCustomTags().includes(to) || currentNotes.some((n) => n.tags.includes(to));
         markWrite();
         await handleRenameTagRef.current(from, to);
-        recordActivity(tn(affected.length, "Claude renamed tag \"{from}\" to \"{to}\" on {count} note", "Claude renamed tag \"{from}\" to \"{to}\" on {count} notes", { from, to }), async () => {
+        recordActivity(t("Claude renamed tag \"{{from}}\" to \"{{to}}\" on {{count}} notes", { from, to, count: affected.length }), async () => {
           await restoreTags(affected);
           // The rename recorded `from` as deleted and `to` as created; reverse both,
           // or sync keeps the rename on every other device.
@@ -536,7 +540,7 @@ export function useMcpBridge({ notes, handleSaveNote, handleRenameTag, handleDel
         const affected = currentNotes.filter((n) => n.tags.includes(tag)).map((n) => ({ ...n }));
         markWrite();
         await handleDeleteTagRef.current(tag);
-        recordActivity(tn(affected.length, "Claude removed tag \"{tag}\" from {count} note", "Claude removed tag \"{tag}\" from {count} notes", { tag }), async () => {
+        recordActivity(t("Claude removed tag \"{{tag}}\" from {{count}} notes", { tag, count: affected.length }), async () => {
           await restoreTags(affected);
           handleSetLabelRef.current(tag, true);
         });

@@ -1,6 +1,6 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
-import { t } from "@/lib/i18n";
+import { t } from "@/i18n";
 import { UserFacingError } from "@/lib/user-facing-error";
 import type { ShareInvite } from "./invite";
 import { accessToken } from "./crypto";

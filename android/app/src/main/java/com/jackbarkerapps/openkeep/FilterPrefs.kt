@@ -16,10 +16,10 @@ data class FilterPrefs(
         const val FILTER_LABEL = "label"
     }
 
-    fun displayName(context: Context): String = when (type) {
-        FILTER_ALL -> context.getString(R.string.widget_all_notes)
-        FILTER_PINNED -> context.getString(R.string.widget_pinned_notes)
-        FILTER_LABEL -> context.getString(R.string.widget_label_filter, value)
-        else -> context.getString(R.string.widget_all_notes)
+    /** The widget's heading. [text] is an [AppLanguage.localized] context. */
+    fun displayName(text: Context): String = when (type) {
+        FILTER_PINNED -> text.getString(R.string.widget_pinned_notes)
+        FILTER_LABEL -> text.getString(R.string.widget_label_filter, value)
+        else -> text.getString(R.string.widget_all_notes)
     }
 }

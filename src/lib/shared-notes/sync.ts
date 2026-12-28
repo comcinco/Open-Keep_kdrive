@@ -3,7 +3,7 @@ import { deleteNote, loadNotes, saveNote } from "@/lib/note-storage";
 import { readTombstones } from "@/lib/tombstones";
 import { showError, showSuccess } from "@/utils/toast";
 import { safeRandomUUID } from "@/lib/utils";
-import { t } from "@/lib/i18n";
+import { t } from "@/i18n";
 import { UserFacingError } from "@/lib/user-facing-error";
 import type { Note } from "@/types/note";
 import { decryptShared, encryptShared, newOwnerToken, newShareId, newShareKey, type SharedContent } from "./crypto";
@@ -180,7 +180,7 @@ const updateLink = (link: SharedNoteLink): boolean => {
 
 const keepCopy = async (note: Note): Promise<void> => {
     const { position, positionAt, reminder, recurrence, images, ...rest } = note;
-    await saveNote({ ...rest, id: safeRandomUUID(), title: t("{title} (your version)", { title: note.title }).trim(), isPinned: false });
+    await saveNote({ ...rest, id: safeRandomUUID(), title: t("{{title}} (your version)", { title: note.title }).trim(), isPinned: false });
     showSuccess(t("A shared note was changed in a way that couldn't be combined with yours, so your version was kept as a separate note."));
 };
 
@@ -189,12 +189,12 @@ const reportedTooLong = new Set<string>();
 const handleSyncError = (error: unknown, link: SharedNoteLink, note: Note): void => {
     if (error instanceof RelayError && (error.code === "ended" || error.code === "not_found")) {
         removeLink(link.noteId);
-        showSuccess(t("\"{title}\" is no longer shared. You keep your copy.", { title: note.title || t("Untitled") }));
+        showSuccess(t("\"{{title}}\" is no longer shared. You keep your copy.", { title: note.title || t("Untitled") }));
         return;
     }
     if (error instanceof RelayError && error.code === "too_large" && !reportedTooLong.has(link.shareId)) {
         reportedTooLong.add(link.shareId);
-        showError(t("\"{title}\" is too long to share, so your latest changes haven't been sent.", { title: note.title || t("Untitled") }));
+        showError(t("\"{{title}}\" is too long to share, so your latest changes haven't been sent.", { title: note.title || t("Untitled") }));
         return;
     }
     // Usually no connection: the next sync tries again. Never log note text or keys.

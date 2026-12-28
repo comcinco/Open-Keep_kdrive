@@ -239,10 +239,27 @@ describe("syncNotesWithKDrive", () => {
     });
 });
 
+describe("the encryption password's key file", () => {
+    it("is written, read back as stored, and deleted when encryption is turned off", async () => {
+        const file = JSON.stringify({ v: 2, kdf: "argon2id", m: 47104, t: 1, p: 1, salt: "c2FsdA==", key: "a2V5" });
+        expect(await kdrive.checkKDriveMasterKeyV2()).toBeNull();
+
+        await kdrive.syncNotesWithKDrive(syncData(note("a")), { ...options, masterKeyV2: file });
+        expect(await kdrive.checkKDriveMasterKeyV2()).toBe(file);
+
+        await kdrive.syncNotesWithKDrive(syncData(note("a")), options);
+        expect(await kdrive.checkKDriveMasterKeyV2()).toBe(file);
+
+        await kdrive.syncNotesWithKDrive(syncData(note("a")), { ...options, masterKeyV2: null });
+        expect(await kdrive.checkKDriveMasterKeyV2()).toBeNull();
+        expect(cloudIds()).toEqual(["a"]);
+    });
+});
+
 describe("deleteRemoteData", () => {
-    it("deletes only the app's two files", async () => {
+    it("deletes only the app's files", async () => {
         put("prueba.txt", "abc");
-        await kdrive.syncNotesWithKDrive(syncData(note("a")), { ...options, masterKeyPayload: "QUJD" });
+        await kdrive.syncNotesWithKDrive(syncData(note("a")), { ...options, masterKeyPayload: "QUJD", masterKeyV2: "{}" });
         await kdrive.deleteRemoteData();
         expect(server.files.map((f) => f.name)).toEqual(["prueba.txt"]);
     });

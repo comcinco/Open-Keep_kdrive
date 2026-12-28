@@ -7,7 +7,7 @@ import type { ShareInvite } from "@/lib/shared-notes/invite";
 import { describeShareError, joinSharedNote } from "@/lib/shared-notes/sync";
 import { showError } from "@/utils/toast";
 import type { Note } from "@/types/note";
-import { t } from "@/lib/i18n";
+import { t } from "@/i18n";
 
 interface JoinSharedNoteDialogProps {
   invite: ShareInvite;
@@ -36,12 +36,12 @@ const JoinSharedNoteDialog: React.FC<JoinSharedNoteDialogProps> = ({ invite, onC
         <DialogHeader className="text-left">
           <DialogTitle>{t("Add this shared note?")}</DialogTitle>
           <DialogDescription>
-            {t("You've been invited to a note through {server}. It will appear with your notes, and changes made by any of you reach everyone who has it.", { server: new URL(invite.server).host })}
+            {t("You've been invited to a note through {{server}}. It will appear with your notes, and changes made by any of you reach everyone who has it.", { server: new URL(invite.server).host })}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">
           <Button disabled={isBusy} onClick={() => { void handleJoin(); }}>
-            {isBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {isBusy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
             {t("Add note")}
           </Button>
           <Button variant="ghost" disabled={isBusy} onClick={onClose}>{t("Cancel")}</Button>

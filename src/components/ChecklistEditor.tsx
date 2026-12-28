@@ -1,6 +1,7 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
+import { t } from "@/i18n";
 import { cn, safeRandomUUID } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
@@ -36,9 +37,9 @@ import {
     ChecklistDisplayRow,
 } from "@/utils/markdown";
 import { useFlipNextChange } from "@/hooks/use-flip-layout";
+import { FINDABLE_TEXT } from "@/lib/find-in-note";
 import { LIST_ITEM_MAX, LIST_ITEMS_MAX } from "@/lib/note-limits";
 import { getTextDirection } from "@/utils/text-direction";
-import { t, tn } from "@/lib/i18n";
 
 /*
  * The checklist part of a note: item rows with drag handles, Tab / Shift+Tab
@@ -57,7 +58,7 @@ const focusAdjacentListItem = (from: HTMLElement, currentId: string, direction: 
     const textareas = Array.from(
         root.querySelectorAll<HTMLTextAreaElement>('textarea[id^="list-item-"]')
     );
-    const index = textareas.findIndex((t) => t.id === `list-item-${currentId}`);
+    const index = textareas.findIndex((textarea) => textarea.id === `list-item-${currentId}`);
     if (index === -1) return false;
     const target = textareas[direction === "next" ? index + 1 : index - 1];
     if (!target) return false;
@@ -138,12 +139,12 @@ const ParentHeaderRow: React.FC<{ item: ChecklistItem }> = ({ item }) => (
     <div data-flip-id={`parent-${item.id}`} dir={getTextDirection(item.content)} className="flex items-start bg-transparent rounded-md mb-0.1 overflow-hidden opacity-50 select-none" aria-hidden="true">
         <div className="flex items-start gap-2 w-full py-2">
             <div className="h-6 w-12 shrink-0" />
-            <CheckboxHitArea inert className="pt-4">
+            <CheckboxHitArea inert className="pt-[15px]">
                 <Checkbox
                     checked={item.checked}
                     disabled
                     tabIndex={-1}
-                    className="h-4 w-4 bg-transparent border-muted-foreground data-[state=checked]:bg-transparent data-[state=checked]:text-foreground shrink-0"
+                    className="h-[18px] w-[18px] border-2 bg-transparent border-muted-foreground data-[state=checked]:bg-transparent data-[state=checked]:text-foreground shrink-0"
                 />
             </CheckboxHitArea>
             <span className={`flex-1 text-base text-foreground py-1 break-words [overflow-wrap:anywhere] ${item.checked ? 'line-through' : ''}`}>
@@ -159,9 +160,9 @@ const ParentHeaderRow: React.FC<{ item: ChecklistItem }> = ({ item }) => (
  * Shown so it isn't invisible; the note only changes if "Make item" is tapped.
  */
 const StrayLineRow: React.FC<{ text: string; indented: boolean; disabled?: boolean; flipId: string; onConvert: () => void }> = ({ text, indented, disabled, flipId, onConvert }) => (
-    <div data-flip-id={flipId} className={`flex items-start gap-2 py-2 ${indented ? 'ml-8' : ''}`}>
+    <div data-flip-id={flipId} className={`flex items-start gap-2 py-2 ${indented ? 'ms-8' : ''}`}>
         <div className="h-6 w-12 shrink-0" />
-        <span className="auto-dir flex-1 min-w-0 text-base text-muted-foreground italic py-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+        <span {...{ [FINDABLE_TEXT]: "" }} className="auto-dir flex-1 min-w-0 text-base text-muted-foreground italic py-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
             {text}
         </span>
         {!disabled && (
@@ -296,7 +297,7 @@ const SortableListItem = React.memo<SortableListItemProps>(({
             className={`flex items-start bg-transparent rounded-md mb-0.1 overflow-hidden ${isIndented ? 'ms-8' : ''}`}
         >
             <div
-                className="flex items-start gap-2 w-full py-2 transition-transform duration-md3-short1"
+                className="group/row flex items-start gap-2 w-full py-2 transition-transform duration-md3-short1"
                 style={{ transform: `translateX(${swipeX}px)` }}
             >
                 {/* touch-none on the grip only: without it a finger on the grip
@@ -305,19 +306,19 @@ const SortableListItem = React.memo<SortableListItemProps>(({
                 <Button
                     variant="ghost"
                     size="icon"
-                    className="cursor-grab touch-none text-foreground -my-2 h-12 w-12 shrink-0 items-start pt-4"
+                    className="cursor-grab touch-none text-foreground -my-2 h-12 w-12 shrink-0 items-start pt-4 [&_svg]:size-4"
                     disabled={disabled}
                     {...listeners}
                     {...attributes}
                 >
                     <GripVertical className="h-4 w-4" />
                 </Button>
-                <CheckboxHitArea disabled={disabled} className="pt-4">
+                <CheckboxHitArea disabled={disabled} className="pt-[15px]">
                     <Checkbox
                         checked={item.checked}
                         onCheckedChange={() => onToggleItem(item.id)}
                         disabled={disabled}
-                        className="h-4 w-4 bg-transparent border-muted-foreground data-[state=checked]:bg-transparent data-[state=checked]:text-foreground shrink-0"
+                        className="h-[18px] w-[18px] border-2 bg-transparent border-muted-foreground data-[state=checked]:bg-transparent data-[state=checked]:text-foreground shrink-0"
                     />
                 </CheckboxHitArea>
                 <LinkHighlightedTextarea
@@ -389,8 +390,12 @@ const SortableListItem = React.memo<SortableListItemProps>(({
                     variant="ghost"
                     size="icon"
                     onClick={() => onRemoveItem(item.id)}
+                    // Keep the focus in the row: this button hides without it.
+                    onMouseDown={(e) => e.preventDefault()}
                     disabled={disabled}
-                    className="text-foreground -my-2 h-12 w-12 shrink-0 items-start pt-4"
+                    aria-label={t("Delete item")}
+                    // Only on the row being edited, or under the mouse.
+                    className="invisible group-focus-within/row:visible group-hover/row:visible text-foreground -my-2 h-12 w-12 shrink-0 items-start pt-4 [&_svg]:size-4"
                 >
                     <X className="h-4 w-4" />
                 </Button>
@@ -476,16 +481,16 @@ const CheckedListItem = React.memo<SortableListItemProps>(({
     return (
         <div data-flip-id={item.id} dir={dir} className={`flex items-start bg-transparent rounded-md mb-0.1 overflow-hidden ${isIndented ? 'ms-8' : ''}`}>
             <div
-                className="flex items-start gap-2 w-full py-2 transition-transform duration-md3-short1"
+                className="group/row flex items-start gap-2 w-full py-2 transition-transform duration-md3-short1"
                 style={{ transform: `translateX(${swipeX}px)` }}
             >
                 <div className="h-6 w-12 shrink-0" />
-                <CheckboxHitArea disabled={disabled} className="pt-4">
+                <CheckboxHitArea disabled={disabled} className="pt-[15px]">
                     <Checkbox
                         checked={item.checked}
                         onCheckedChange={() => onToggleItem(item.id)}
                         disabled={disabled}
-                        className="h-4 w-4 bg-transparent border-muted-foreground data-[state=checked]:bg-transparent data-[state=checked]:text-foreground shrink-0"
+                        className="h-[18px] w-[18px] border-2 bg-transparent border-muted-foreground data-[state=checked]:bg-transparent data-[state=checked]:text-foreground shrink-0"
                     />
                 </CheckboxHitArea>
                 <LinkHighlightedTextarea
@@ -557,8 +562,12 @@ const CheckedListItem = React.memo<SortableListItemProps>(({
                     variant="ghost"
                     size="icon"
                     onClick={() => onRemoveItem(item.id)}
+                    // Keep the focus in the row: this button hides without it.
+                    onMouseDown={(e) => e.preventDefault()}
                     disabled={disabled}
-                    className="text-foreground -my-2 h-12 w-12 shrink-0 items-start pt-4"
+                    aria-label={t("Delete item")}
+                    // Only on the row being edited, or under the mouse.
+                    className="invisible group-focus-within/row:visible group-hover/row:visible text-foreground -my-2 h-12 w-12 shrink-0 items-start pt-4 [&_svg]:size-4"
                 >
                     <X className="h-4 w-4" />
                 </Button>
@@ -690,7 +699,11 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
         // The sideways case ignores `over`, because closestCenter often
         // reports the row above as `over` (sub-item rows sit further right).
         if (Math.abs(delta.x) > 40 && Math.abs(delta.x) > Math.abs(delta.y)) {
-            if (delta.x > 0) {
+            // Towards the end of the line indents: leftwards in a
+            // right-to-left row, as with the swipes on the rows.
+            const activeItem = checklistItems.find(i => i.id === activeId);
+            const rtl = activeItem !== undefined && getTextDirection(activeItem.content) === "rtl";
+            if ((rtl ? -delta.x : delta.x) > 0) {
                 handleIndent(activeId);
             } else {
                 handleOutdent(activeId);
@@ -732,7 +745,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
 
     const handleInsertItemAfter = (currentId: string, cursorPosition?: number) => {
         if (checklistItems.length >= LIST_ITEMS_MAX) {
-            toast.error(t("Maximum {max} items per checklist", { max: LIST_ITEMS_MAX }));
+            toast.error(t("Maximum {{count}} items per checklist", { count: LIST_ITEMS_MAX }));
             return;
         }
         const index = checklistItems.findIndex(i => i.id === currentId);
@@ -818,7 +831,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
         const room = Math.max(0, LIST_ITEMS_MAX - checklistItems.length);
         if (extra.length > room) {
             extra = extra.slice(0, room);
-            toast.error(t("Maximum {max} items per checklist", { max: LIST_ITEMS_MAX }));
+            toast.error(t("Maximum {{count}} items per checklist", { count: LIST_ITEMS_MAX }));
         }
         let clipped = false;
         const clip = (text: string) => {
@@ -840,7 +853,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
             trailing: newItems.length > 0 ? [] : current.trailing,
         };
         if (newItems.length > 0) newItems[newItems.length - 1].trailing = current.trailing;
-        if (clipped) toast.error(t("Maximum {max} characters per item", { max: LIST_ITEM_MAX }));
+        if (clipped) toast.error(t("Maximum {{count}} characters per item", { count: LIST_ITEM_MAX }));
 
         updateItems([
             ...checklistItems.slice(0, index),
@@ -877,7 +890,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
         if (cursorPosition === 0 && textToMerge.length > 0) {
             const combinedContent = previousItem.content + textToMerge;
             if (combinedContent.length > LIST_ITEM_MAX) {
-                toast.error(t("Maximum {max} characters per item", { max: LIST_ITEM_MAX }));
+                toast.error(t("Maximum {{count}} characters per item", { count: LIST_ITEM_MAX }));
                 return;
             }
             const mergePos = previousItem.content.length;
@@ -929,7 +942,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
 
         const combinedContent = currentContent + nextItem.content;
         if (combinedContent.length > LIST_ITEM_MAX) {
-            toast.error(t("Maximum {max} characters per item", { max: LIST_ITEM_MAX }));
+            toast.error(t("Maximum {{count}} characters per item", { count: LIST_ITEM_MAX }));
             return;
         }
         const mergePos = currentContent.length;
@@ -947,7 +960,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
 
     const handleAddItem = () => {
         if (checklistItems.length >= LIST_ITEMS_MAX) {
-            toast.error(t("Maximum {max} items per checklist", { max: LIST_ITEMS_MAX }));
+            toast.error(t("Maximum {{count}} items per checklist", { count: LIST_ITEMS_MAX }));
             return;
         }
         if (newItemContent.trim()) {
@@ -977,7 +990,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
             return;
         }
         const room = Math.max(0, LIST_ITEMS_MAX - checklistItems.length);
-        if (lines.length > room) toast.error(t("Maximum {max} items per checklist", { max: LIST_ITEMS_MAX }));
+        if (lines.length > room) toast.error(t("Maximum {{count}} items per checklist", { count: LIST_ITEMS_MAX }));
         const newItems: ChecklistItem[] = lines.slice(0, room).map(text => ({
             id: safeRandomUUID(),
             content: text.slice(0, LIST_ITEM_MAX),
@@ -1045,7 +1058,7 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
     // "Make item" on a stray line: it becomes an unticked item in the same place.
     const handleConvertStrayLine = (ownerId: string | null, lineIndex: number) => {
         if (checklistItems.length >= LIST_ITEMS_MAX) {
-            toast.error(t("Maximum {max} items per checklist", { max: LIST_ITEMS_MAX }));
+            toast.error(t("Maximum {{count}} items per checklist", { count: LIST_ITEMS_MAX }));
             return;
         }
         const ownerIndex = ownerId === null ? -1 : checklistItems.findIndex(i => i.id === ownerId);
@@ -1224,8 +1237,8 @@ export const ChecklistEditor: React.FC<ChecklistEditorProps> = ({
                         className="flex items-center gap-2 p-0 h-auto text-sm text-muted-foreground hover:bg-transparent hover:text-foreground transition-colors w-fit ps-6"
                         onClick={() => onShowCheckedChange(!showChecked)}
                     >
-                        {showChecked ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                        {tn(checkedItemCount, "{count} checked item", "{count} checked items")}
+                        {showChecked ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4 rtl:-scale-x-100" />}
+                        {t("{{count}} checked items", { count: checkedItemCount })}
                     </Button>
 
                     {showChecked && (

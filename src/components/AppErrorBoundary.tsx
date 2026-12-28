@@ -1,7 +1,7 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React from "react";
+import { t } from "@/i18n";
 import { Button } from "@/components/ui/button";
-import { t } from "@/lib/i18n";
 
 interface AppErrorBoundaryProps {
   children: React.ReactNode;

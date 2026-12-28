@@ -27,9 +27,9 @@ class SingleNoteWidgetConfigureActivity : AppCompatActivity() {
     private var appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private val notes = mutableListOf<NoteEntity>()
 
-    // This screen's text in the app's language, not the phone's.
+    /** In the app's language, which may not be the phone's. */
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(WidgetOptions.load(newBase).localized(newBase))
+        super.attachBaseContext(AppLanguage.localized(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,7 +63,7 @@ class SingleNoteWidgetConfigureActivity : AppCompatActivity() {
 
             if (masterKey == null) {
                 // App hasn't been unlocked yet
-                emptyView.text = getString(R.string.widget_config_open_app_first)
+                emptyView.text = getString(R.string.widget_config_unlock_first)
                 return
             }
 
@@ -122,13 +122,13 @@ class SingleNoteWidgetConfigureActivity : AppCompatActivity() {
                 } catch (e: Exception) {
                     android.util.Log.e("SingleNoteWidgetConfig", "Failed to load notes", e)
                     runOnUiThread {
-                        emptyView.text = getString(R.string.widget_config_load_failed)
+                        emptyView.text = getString(R.string.widget_config_notes_failed)
                     }
                 }
             }
         } catch (e: Exception) {
             android.util.Log.e("SingleNoteWidgetConfig", "Config error", e)
-            emptyView.text = getString(R.string.widget_config_error, e.message)
+            emptyView.text = getString(R.string.widget_config_error, e.message ?: "")
         }
 
         // Handle note selection

@@ -1,6 +1,7 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { t } from "@/i18n";
 import { cn, safeRandomUUID } from "@/lib/utils";
 import { Note } from "@/types/note";
 import { toast } from "sonner";
@@ -20,7 +21,7 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { X, ArrowLeft, Pin, Archive, Type, Tag, Trash2, FileDown, ListChecks, Bold, Italic, Underline, Upload, Bell, Info, Palette, Copy, Share2, Users } from "lucide-react";
+import { X, ArrowLeft, Pin, Archive, Type, Tag, Trash2, FileDown, ListChecks, Bold, Italic, Underline, Upload, Bell, Info, Palette, Copy, Share2, Search, Users } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -30,6 +31,7 @@ import {
 import NoteLabels from "@/components/NoteLabels";
 import ReminderSheet from "@/components/ReminderSheet";
 import FileInfo from "@/components/FileInfo";
+import FindInNoteBar from "@/components/FindInNoteBar";
 import ShareNoteDialog from "@/components/ShareNoteDialog";
 import { setOpenEditor } from "@/lib/shared-notes/open-editor";
 import type { SharedContent } from "@/lib/shared-notes/crypto";
@@ -78,7 +80,6 @@ import { handleImagePaste, PASTE_DENIED_MESSAGE, type PastedImages } from "@/lib
 import { plainTextToHtml, htmlToPlainText, serializeNoteToMarkdown } from "@/utils/note-markdown-format";
 import { copyWithTextarea, noteToPlainText } from "@/utils/note-plain-text";
 import { useBackToClose } from "@/hooks/use-back-to-close";
-import { t } from "@/lib/i18n";
 
 interface NoteEditorProps {
     isOpen: boolean;
@@ -86,14 +87,16 @@ interface NoteEditorProps {
     onSave: (note: Note) => void;
     onDelete: (id: string) => void;
     initialNote?: Note;
+    /** The notes as last re-read from the database after something outside the app may have changed them. */
+    reloadedNotes?: Note[];
     availableTags: string[];
     autoFocus?: boolean;
     focusTarget?: "title" | "body";
     /**
      * The note was opened from its card and a container transform is playing
      * (lib/container-transform.ts): swap the dialog's zoom for fades timed to
-     * the morph -- stay invisible while the ghost grows, then fade in; fade out
-     * quickly on close while the ghost takes over.
+     * the morph -- stay invisible until the ghost has grown and fades away; on
+     * close, stay until the ghost has faded in over it.
      */
     morph?: boolean;
 }
@@ -123,6 +126,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     onSave,
     onDelete,
     initialNote,
+    reloadedNotes,
     availableTags = [],
     autoFocus = true,
     focusTarget = "body",
@@ -168,6 +172,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     // The tag text as loaded, so an untouched tag list is compared and saved
     // exactly as stored (a tag containing a comma would otherwise be split).
     const initialTagsTextRef = useRef("");
+    const initialTagsRef = useRef<string[]>([]);
     const [showCheckedItems, setShowCheckedItems] = useState(true);
     const [reminder, setReminder] = useState<number | undefined>(undefined);
     const [recurrence, setRecurrence] = useState<Note['recurrence'] | undefined>(undefined);
@@ -175,7 +180,27 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     const [isFileInfoOpen, setIsFileInfoOpen] = useState(false);
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [color, setColor] = useState<string>(DEFAULT_NOTE_COLOR);
+    // The effect below loads the note only after the first render, and until then
+    // `color` is the previous note's. The opening animation takes its colour from
+    // that render, so the editor is drawn in the new note's from the start.
+    const openNoteKey = isOpen ? initialNote?.id ?? "new" : null;
+    const [colorNoteKey, setColorNoteKey] = useState<string | null>(null);
+    const [openingColor, setOpeningColor] = useState<string | null>(null);
+    if (openNoteKey !== colorNoteKey) {
+        setColorNoteKey(openNoteKey);
+        setOpeningColor(openNoteKey === null ? null : initialNote?.color || DEFAULT_NOTE_COLOR);
+    }
+    const drawnColor = openingColor ?? color;
     const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
+    const [isFindOpen, setIsFindOpen] = useState(false);
+    // Every note opens without the find bar. Reset here rather than in an effect,
+    // so the last note's bar can't appear for a moment and open the keyboard.
+    const [wasOpen, setWasOpen] = useState(isOpen);
+    if (isOpen !== wasOpen) {
+        setWasOpen(isOpen);
+        if (isOpen) setIsFindOpen(false);
+    }
+    const bodyRef = useRef<HTMLDivElement>(null);
 
     const noteIdRef = useRef<string>(initialNote?.id || safeRandomUUID());
     const titleTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -195,6 +220,12 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     // ticked version stored, because the final state matched the opening one.
     const lastSavedUpdatedAtRef = useRef<number | undefined>(undefined);
 
+    const openFind = () => {
+        // Matches in the ticked items need to be on screen to be found.
+        setShowCheckedItems(true);
+        setIsFindOpen(true);
+    };
+
     const adjustTitleHeight = () => {
         const textarea = titleTextareaRef.current;
         if (textarea) {
@@ -206,6 +237,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     const isLabelsOpenRef = useRef(isLabelsOpen);
     const isReminderSheetOpenRef = useRef(isReminderSheetOpen);
     const fullscreenImageSrcRef = useRef(fullscreenImageSrc);
+    const isFindOpenRef = useRef(isFindOpen);
     const fullscreenOverlayRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -220,6 +252,24 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
         fullscreenImageSrcRef.current = fullscreenImageSrc;
     }, [fullscreenImageSrc]);
 
+    useEffect(() => {
+        isFindOpenRef.current = isFindOpen;
+    }, [isFindOpen]);
+
+    // Ctrl+F (Cmd+F). On the document, as a note just opened doesn't have the focus
+    // yet. With the find bar already open, the browser's own find still works.
+    const canOpenFind = isOpen && !isFindOpen && !isLabelsOpen && !isReminderSheetOpen && !isFileInfoOpen;
+    useEffect(() => {
+        if (!canOpenFind) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "f") return;
+            e.preventDefault();
+            openFind();
+        };
+        document.addEventListener("keydown", handleKeyDown);
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [canOpenFind]);
+
     // Mobile back button: close the innermost open panel first, then the editor.
     useBackToClose("note-editor", isMobile && isOpen, () => handleCloseEditorRef.current(), () => {
         if (fullscreenImageSrcRef.current) {
@@ -228,6 +278,8 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             setIsLabelsOpen(false);
         } else if (isReminderSheetOpenRef.current) {
             setIsReminderSheetOpen(false);
+        } else if (isFindOpenRef.current) {
+            setIsFindOpen(false);
         } else {
             return false;
         }
@@ -256,7 +308,9 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             // OPENKEEP-H.
             StarterKit.configure({ link: false }),
             Placeholder.configure({
-                placeholder: t("Take a note..."),
+                // A function, so it is asked each time it's drawn: the
+                // editor outlives a change of language.
+                placeholder: () => t("Take a note..."),
             }),
             CustomLink.configure(LINK_OPTIONS),
             CharacterCount.configure({ limit: BODY_MAX }),
@@ -284,6 +338,67 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
     const prevInitialNoteIdRef = useRef<string | undefined>(undefined);
 
+    // Fills the editor from a stored note.
+    const loadNote = (note: Note) => {
+        noteIdRef.current = note.id;
+        setTitle(note.title);
+        setContent(note.content);
+        setTags(note.tags.join(", "));
+        initialTagsTextRef.current = note.tags.join(", ");
+        initialTagsRef.current = note.tags;
+        itemsEditedRef.current = false;
+        setIsPinned(note.isPinned);
+        setIsArchived(note.isArchived);
+        setReminder(note.reminder);
+        setRecurrence(note.recurrence);
+
+        const noteImages = note.images || [];
+        setImages(noteImages);
+        setImageSrcs({});
+        Promise.allSettled(noteImages.map(getImageSrc)).then((results) => {
+            // Another note may have opened while these were decrypting.
+            if (noteIdRef.current !== note.id) return;
+            setImageSrcs((prev) => {
+                const next = { ...prev };
+                results.forEach((result, i) => {
+                    next[noteImages[i]] = result.status === "fulfilled" ? result.value : null;
+                });
+                return next;
+            });
+        });
+
+        // Update Editor Content
+        // emitUpdate: false — TipTap 3 emits an update by default, which ran
+        // onUpdate and replaced `content` with the editor's re-serialised
+        // HTML the moment a note opened (for list notes too, since the
+        // hidden editor is loaded as well). Opening must not change a note.
+        editorContentRef.current = note.content;
+        if (editor && !editor.isDestroyed) {
+            loadEditorContent(editor, note.content);
+            loadedEditorRef.current = editor;
+        }
+
+        // Detect mode: prefer explicit 'type' field so empty-body list notes
+        // are not misclassified as text notes on reopen.
+        setColor(note.color || DEFAULT_NOTE_COLOR);
+
+        const isList = note.type === 'list' || isChecklist(note.content);
+        setIsChecklistMode(isList);
+        if (isList) {
+            const { items, leading } = parseChecklist(note.content);
+            loadItems(items.map(i => ({ ...i, id: safeRandomUUID() })), leading);
+        } else {
+            leadingLinesRef.current = [];
+        }
+
+        baselineNoteSnapshotRef.current = makeNoteSnapshot({
+            ...note,
+            type: isList ? 'list' : 'text',
+            images: noteImages,
+        });
+        lastSavedUpdatedAtRef.current = note.updatedAt;
+    };
+
     // Initialize form
     useEffect(() => {
         const becameOpen = isOpen && !prevIsOpen.current;
@@ -291,65 +406,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
         if (becameOpen || noteIdChanged) {
             isClosingRef.current = false; // Reset close lock when (re-)opening
+            setOpeningColor(null);
             if (initialNote) {
-                noteIdRef.current = initialNote.id;
                 // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the note into editor state when the editor opens (intentional)
-                setTitle(initialNote.title);
-                setContent(initialNote.content);
-                setTags(initialNote.tags.join(", "));
-                initialTagsTextRef.current = initialNote.tags.join(", ");
-                itemsEditedRef.current = false;
-                setIsPinned(initialNote.isPinned);
-                setIsArchived(initialNote.isArchived);
-                setReminder(initialNote.reminder);
-                setRecurrence(initialNote.recurrence);
-
-                const initialImages = initialNote.images || [];
-                setImages(initialImages);
-                setImageSrcs({});
-                const openedNoteId = initialNote.id;
-                Promise.allSettled(initialImages.map(getImageSrc)).then((results) => {
-                    // Another note may have opened while these were decrypting.
-                    if (noteIdRef.current !== openedNoteId) return;
-                    setImageSrcs((prev) => {
-                        const next = { ...prev };
-                        results.forEach((result, i) => {
-                            next[initialImages[i]] = result.status === "fulfilled" ? result.value : null;
-                        });
-                        return next;
-                    });
-                });
-
-                // Update Editor Content
-                // emitUpdate: false — TipTap 3 emits an update by default, which ran
-                // onUpdate and replaced `content` with the editor's re-serialised
-                // HTML the moment a note opened (for list notes too, since the
-                // hidden editor is loaded as well). Opening must not change a note.
-                editorContentRef.current = initialNote.content;
-                if (editor && !editor.isDestroyed) {
-                    loadEditorContent(editor, initialNote.content);
-                    loadedEditorRef.current = editor;
-                }
-
-                // Detect mode: prefer explicit 'type' field so empty-body list notes
-                // are not misclassified as text notes on reopen.
-                setColor(initialNote.color || DEFAULT_NOTE_COLOR);
-
-                const isList = initialNote.type === 'list' || isChecklist(initialNote.content);
-                setIsChecklistMode(isList);
-                if (isList) {
-                    const { items, leading } = parseChecklist(initialNote.content);
-                    loadItems(items.map(i => ({ ...i, id: safeRandomUUID() })), leading);
-                } else {
-                    leadingLinesRef.current = [];
-                }
-
-                baselineNoteSnapshotRef.current = makeNoteSnapshot({
-                    ...initialNote,
-                    type: isList ? 'list' : 'text',
-                    images: initialImages,
-                });
-                lastSavedUpdatedAtRef.current = initialNote.updatedAt;
+                loadNote(initialNote);
             } else {
                 // Fresh note
                 noteIdRef.current = safeRandomUUID();
@@ -467,7 +527,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
     const tagsFromText = (text: string) => text.split(",").map((tag) => tag.trim()).filter(Boolean);
     const currentTags = (): string[] =>
-        initialNote && tags === initialTagsTextRef.current ? (initialNote.tags || []) : tagsFromText(tags);
+        initialNote && tags === initialTagsTextRef.current ? initialTagsRef.current : tagsFromText(tags);
 
     // Helper: is the note empty?
     const isNoteEmpty = () => {
@@ -561,6 +621,19 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
         baselineNoteSnapshotRef.current = makeNoteSnapshot(note);
         lastSavedUpdatedAtRef.current = note.updatedAt;
     };
+
+    // The open note was changed outside the app, e.g. ticked in a home-screen widget:
+    // show that version, or the next edit here would write the old one back over it.
+    // Unsaved edits win, as nothing has been lost yet from either side.
+    useEffect(() => {
+        if (!isOpen || isClosingRef.current || !initialNote) return;
+        const stored = reloadedNotes?.find((n) => n.id === noteIdRef.current);
+        if (!stored || stored.isDeleted) return;
+        if (stored.updatedAt <= (lastSavedUpdatedAtRef.current ?? 0) || isNoteDirty()) return;
+        loadNote(stored);
+        // Only a fresh read of the database counts, not every change of the editor's state.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [reloadedNotes]);
 
     // Auto-save logic
     useEffect(() => {
@@ -748,7 +821,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     // Shared by the image picker and pasting an image into the body.
     const addImageFiles = async (files: File[]) => {
         const room = IMAGES_PER_NOTE_MAX - images.length;
-        if (files.length > room) toast.error(t("Maximum {max} images per note", { max: IMAGES_PER_NOTE_MAX }));
+        if (files.length > room) toast.error(t("Maximum {{count}} images per note", { count: IMAGES_PER_NOTE_MAX }));
         for (const file of files.slice(0, Math.max(room, 0))) {
             try {
                 const path = await saveImage(file);
@@ -784,11 +857,11 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     };
 
     const handleTagToggle = (tagToAddOrRemove: string) => {
-        const currentTags = tags.split(",").map(t => t.trim()).filter(Boolean);
+        const currentTags = tags.split(",").map((tag) => tag.trim()).filter(Boolean);
         let newTags: string[];
 
         if (currentTags.includes(tagToAddOrRemove)) {
-            newTags = currentTags.filter(t => t !== tagToAddOrRemove);
+            newTags = currentTags.filter(tag => tag !== tagToAddOrRemove);
         } else {
             newTags = [...currentTags, tagToAddOrRemove];
         }
@@ -796,20 +869,21 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     };
 
     // Calculate tag states for NoteLabels
-    const currentTagList = tags.split(",").map(t => t.trim()).filter(Boolean);
+    const currentTagList = tags.split(",").map((tag) => tag.trim()).filter(Boolean);
     const tagStates: Record<string, boolean> = {};
-    availableTags.forEach(t => {
-        tagStates[t] = currentTagList.includes(t);
+    availableTags.forEach(tag => {
+        tagStates[tag] = currentTagList.includes(tag);
     });
     // Also include any new tags not in available list but present in note?
-    currentTagList.forEach(t => {
-        if (!tagStates[t]) tagStates[t] = true;
+    currentTagList.forEach(tag => {
+        if (!tagStates[tag]) tagStates[tag] = true;
     });
     // Merge unique tags for display
     const distplayTags = Array.from(new Set([...availableTags, ...currentTagList])).sort();
 
     const handleExport = async () => {
-        const filename = (title.trim() || t("Untitled")).replace(/[<>:"/\\|?*]/g, '_') + ".md";
+        // English on purpose: the file name is part of the export, not the UI.
+        const filename = (title.trim() || "Untitled").replace(/[<>:"/\\|?*]/g, '_') + ".md";
 
         // Export the same self-describing format the bulk exports use, so a
         // re-import restores tags, pin/archive state and timestamps.
@@ -1018,7 +1092,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     }}
                 >
                     <button
-                        className="absolute top-4 right-4 bg-scrim/50 hover:bg-scrim/70 rounded-full p-2 text-on-scrim transition-colors z-10"
+                        className="absolute top-4 end-4 bg-scrim/50 hover:bg-scrim/70 rounded-full p-2 text-on-scrim transition-colors z-10"
                         onClick={(e) => {
                             e.stopPropagation();
                             setFullscreenImageSrc(null);
@@ -1034,9 +1108,11 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
             <Dialog open={isOpen} onOpenChange={(open) => !open && handleCloseEditor()}>
                 <DialogContent
-                    className={cn("note-editor-dialog", isNoteTinted(color) && "note-tinted", "fixed inset-0 translate-x-0 translate-y-0 left-0 top-0 w-full h-full max-w-none rounded-none sm:left-[50%] sm:top-[50%] sm:bottom-auto sm:translate-x-[-50%] sm:translate-y-[-50%] sm:w-full sm:max-w-[425px] sm:h-auto sm:max-h-[90vh] md:max-w-[600px] lg:max-w-[800px] sm:rounded-dialog flex flex-col p-0 gap-0 bg-note-editor-background dark:bg-note-editor-background text-foreground pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))] pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))] sm:pb-0 outline-none focus:outline-none focus-visible:ring-0 focus-visible:outline-none border-0 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 origin-center data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95 data-[state=open]:duration-md3-medium2 data-[state=closed]:duration-md3-short4 data-[state=open]:ease-md3-decelerate data-[state=closed]:ease-md3-accelerate",
-                        // 350ms delay = MORPH_MS in lib/container-transform.ts
-                        morph && "data-[state=open]:[animation:md3-fade-in_150ms_linear_350ms_backwards] data-[state=closed]:[animation:md3-fade-out_100ms_linear_forwards]")}
+                    className={cn("note-editor-dialog", isNoteTinted(drawnColor) && "note-tinted", "fixed inset-0 translate-x-0 translate-y-0 left-0 top-0 w-full h-full max-w-none rounded-none sm:left-[50%] sm:top-[50%] sm:bottom-auto sm:translate-x-[-50%] sm:translate-y-[-50%] sm:w-full sm:max-w-[425px] sm:h-auto sm:max-h-[90vh] md:max-w-[600px] lg:max-w-[800px] sm:rounded-dialog flex flex-col p-0 gap-0 bg-note-editor-background dark:bg-note-editor-background text-foreground pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))] pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))] sm:pb-0 outline-none focus:outline-none focus-visible:ring-0 focus-visible:outline-none border-0 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 origin-center data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95 data-[state=open]:duration-spring data-[state=closed]:duration-md3-short4 data-[state=open]:ease-spring data-[state=closed]:ease-md3-accelerate transition-[background-color]",
+                        // 300ms delay = REVEAL_MS in lib/container-transform.ts. Shown and hidden
+                        // whole, behind the ghost, which does the fading: if both faded, the
+                        // notes behind would show through halfway.
+                        morph && "data-[state=open]:[animation:morph-reveal_1ms_linear_300ms_backwards] data-[state=closed]:[animation:md3-fade-out_100ms_step-end_forwards]")}
                     style={{
                         ...(isMobile ? {
                             '--tw-enter-translate-x': '0',
@@ -1044,9 +1120,14 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                             '--tw-exit-translate-x': '0',
                             '--tw-exit-translate-y': '0'
                         } : {}),
-                        ...getNoteTintVars(color),
+                        ...getNoteTintVars(drawnColor),
                     } as React.CSSProperties}
                     onOpenAutoFocus={(e) => e.preventDefault()}
+                    onEscapeKeyDown={(e) => {
+                        if (!isFindOpen) return;
+                        e.preventDefault();
+                        setIsFindOpen(false);
+                    }}
                 >
                     <DialogTitle className="sr-only">{t("Edit Note")}</DialogTitle>
                     <DialogDescription className="sr-only">{t("Note editor modal")}</DialogDescription>
@@ -1057,17 +1138,33 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <Button variant="ghost" size="icon" onClick={handleCloseEditor}>
-                                    <ArrowLeft className="h-5 w-5 text-secondary" />
+                                    <ArrowLeft className="h-5 w-5 text-secondary rtl:-scale-x-100" />
                                     <span className="sr-only">{t("Back")}</span>
                                 </Button>
                             </TooltipTrigger>
                             <TooltipContent><p>{t("Back")}</p></TooltipContent>
                         </Tooltip>
 
-                        <div className="flex gap-2">
+                        <div className="flex gap-1 sm:gap-2">
                             {!isDeleted && (
                                 <UndoRedoButtons editor={editor} isListMode={isChecklistMode} list={checklistHistory} />
                             )}
+
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-expanded={isFindOpen}
+                                        onClick={() => (isFindOpen ? setIsFindOpen(false) : openFind())}
+                                        className={isFindOpen ? "bg-brand-container text-brand-container-foreground" : "text-secondary"}
+                                    >
+                                        <Search className="h-5 w-5" />
+                                        <span className="sr-only">{t("Find in note")}</span>
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent><p>{t("Find in note")}</p></TooltipContent>
+                            </Tooltip>
 
                             <Tooltip>
                                 <TooltipTrigger asChild>
@@ -1120,8 +1217,12 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                         </div>
                     </div>
 
+                    {/* At the top, not above the footer: some phone keyboards cover the bottom of the page. */}
+                    {isFindOpen && <FindInNoteBar bodyRef={bodyRef} onClose={() => setIsFindOpen(false)} />}
+
                     {/* Scrollable Body */}
                     <div
+                        ref={bodyRef}
                         className="flex-auto overflow-y-auto min-h-0 p-4 cursor-text"
                         onClick={(e) => {
                             if (e.target === e.currentTarget && !isChecklistMode && editor) {
@@ -1161,7 +1262,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                             await removeImage(path);
                                         }}
                                         aria-label={t("Remove image")}
-                                        className="group/remove absolute top-0 right-0 h-12 w-12 flex items-start justify-end p-2"
+                                        className="group/remove absolute top-0 end-0 h-12 w-12 flex items-start justify-end p-2"
                                     >
                                         <span className="bg-scrim/50 group-hover/remove:bg-scrim/70 rounded-full p-1.5 text-on-scrim transition-colors">
                                             <X className="h-5 w-5" />
@@ -1189,7 +1290,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                                     await removeImage(path);
                                                 }}
                                                 aria-label={t("Remove image")}
-                                                className="group/remove absolute top-0 right-0 h-12 w-12 flex items-start justify-end p-1"
+                                                className="group/remove absolute top-0 end-0 h-12 w-12 flex items-start justify-end p-1"
                                             >
                                                 <span className="bg-scrim/50 group-hover/remove:bg-scrim/70 rounded-full p-1 text-on-scrim transition-colors">
                                                     <X className="h-4 w-4" />
@@ -1264,7 +1365,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                             >
                                 {/* Tag chips — below checklist content */}
                                 {(() => {
-                                    const tagList = tags.split(",").map(t => t.trim()).filter(Boolean);
+                                    const tagList = tags.split(",").map((tag) => tag.trim()).filter(Boolean);
                                     return tagList.length > 0 ? (
                                         <div className="mt-3 mx-4 flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
                                             {tagList.map((tag) => (
@@ -1285,7 +1386,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                 <EditorContent editor={editor} className="outline-none" />
                                 {/* Tag chips — below text content */}
                                 {(() => {
-                                    const tagList = tags.split(",").map(t => t.trim()).filter(Boolean);
+                                    const tagList = tags.split(",").map((tag) => tag.trim()).filter(Boolean);
                                     return tagList.length > 0 ? (
                                         <div className="mt-3 flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
                                             {tagList.map((tag) => (
@@ -1313,7 +1414,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
                     {/* Footer */}
                     <DialogFooter className="flex flex-row items-center justify-between sm:justify-between p-2 border-t border-border shrink-0">
-                        <div className="flex gap-2">
+                        <div className="flex gap-1 sm:gap-2">
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <Button variant="ghost" size="icon" disabled={isDeleted} onClick={() => { expectExternalActivity(); fileInputRef.current?.click(); }} className="text-secondary">
@@ -1415,7 +1516,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
                         </div>
 
-                        <div className="flex gap-2">
+                        <div className="flex gap-1 sm:gap-2">
                             {/* One button for copy, share and save: the phone footer has no room for three. */}
                             <DropdownMenu>
                                 <Tooltip>
@@ -1525,7 +1626,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 />
             )}
 
-            {isFileInfoOpen && initialNote && (
+            {initialNote && (
                 <FileInfo
                     isOpen={isFileInfoOpen}
                     onClose={() => setIsFileInfoOpen(false)}
@@ -1533,7 +1634,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                         ...initialNote,
                         title,
                         content,
-                        tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
+                        tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
                         isPinned,
                         isArchived,
                         updatedAt: initialNote.updatedAt,

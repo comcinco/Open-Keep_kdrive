@@ -1,5 +1,5 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
-import { msg } from "@/lib/i18n";
+import { msg, type Message } from "@/i18n";
 
 /**
  * Colour themes for the app and the home-screen widgets, chosen on top of
@@ -25,7 +25,7 @@ interface Tone {
 
 export interface ColorTheme {
   id: string;
-  label: string;
+  label: Message;
   surface: Tone;
   accent: Tone;
 }
@@ -133,6 +133,7 @@ export const colorTokens = ({ surface, accent }: ColorTheme, mode: ColorMode): R
     const text = s(14, 11);
     const container = a(90, 82);
     const onContainer = a(70, 14);
+    const segment = s(45, 86);
     const brand = readable(a(85, 45), [WHITE, background, card], -1);
     return {
       background, foreground: text, "text-primary": text,
@@ -144,6 +145,7 @@ export const colorTokens = ({ surface, accent }: ColorTheme, mode: ColorMode): R
       primary: s(8, 62), "primary-foreground": s(10, 12),
       secondary: s(8, 43), "secondary-foreground": s(10, 12),
       brand, "brand-foreground": WHITE,
+      "brand-strong": readable(a(85, 32), [background, card, segment], -1), segment,
       "brand-container": container, "brand-container-foreground": onContainer,
       "header-foreground": s(10, 36),
       border: s(40, 85), input: s(22, 82), outline: s(12, 42), "outline-variant": s(22, 82),
@@ -176,6 +178,7 @@ export const colorTokens = ({ surface, accent }: ColorTheme, mode: ColorMode): R
     primary: s(12, 33), "primary-foreground": s(12, 92),
     secondary: s(10, 62), "secondary-foreground": s(12, 92),
     brand, "brand-foreground": brandText,
+    "brand-strong": brand, segment: s(20, 22),
     "brand-container": container, "brand-container-foreground": onContainer,
     "header-foreground": s(10, 89),
     border: s(22, 20), input: s(10, 60), outline: s(12, 63), "outline-variant": s(16, 31),

@@ -292,7 +292,7 @@ public class NoteStoragePlugin: CAPPlugin, CAPBridgedPlugin {
         }
         
         do {
-            let payload = try keyManager.exportCloudMasterKey(pin: pin)
+            let payload = try keyManager.exportCloudMasterKey(pin: pin, kek: call.getString("kek"))
             call.resolve(["payload": payload])
         } catch {
             call.reject("Failed to export master key: \(error.localizedDescription)")
@@ -306,7 +306,7 @@ public class NoteStoragePlugin: CAPPlugin, CAPBridgedPlugin {
         }
         
         do {
-            try keyManager.importCloudMasterKey(payload: payload, pin: pin)
+            try keyManager.importCloudMasterKey(payload: payload, pin: pin, kek: call.getString("kek"))
             
             let masterKey = try keyManager.getMasterKeyForPin(pin: pin)
             NoteDatabase.shared.reset()
@@ -325,7 +325,7 @@ public class NoteStoragePlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         
-        let isMatch = keyManager.verifyCloudMasterKeyMatch(payload: payload, pin: pin)
+        let isMatch = keyManager.verifyCloudMasterKeyMatch(payload: payload, pin: pin, kek: call.getString("kek"))
         call.resolve(["isMatch": isMatch])
     }
     
@@ -335,7 +335,7 @@ public class NoteStoragePlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             
-            let canDecrypt = keyManager.canDecryptCloudMasterKey(payload: payload, pin: pin)
+            let canDecrypt = keyManager.canDecryptCloudMasterKey(payload: payload, pin: pin, kek: call.getString("kek"))
             call.resolve(["canDecrypt": canDecrypt])
         }
         
@@ -350,14 +350,18 @@ public class NoteStoragePlugin: CAPPlugin, CAPBridgedPlugin {
             let theme = call.getString("theme") ?? "system"
             let colors = call.getString("colors") ?? ""
             let sort = call.getString("sort") ?? "recent"
+            // The Language setting: "system" or a code. The widgets' AppText reads it.
+            let language = call.getString("language") ?? "system"
             if let defaults = UserDefaults(suiteName: SharedAppGroup.appGroupIdentifier) {
                 let oldTheme = defaults.string(forKey: "widget_theme") ?? "system"
                 let oldColors = defaults.string(forKey: "widget_colors") ?? ""
                 let oldSort = defaults.string(forKey: "widget_sort") ?? "recent"
-                if theme != oldTheme || colors != oldColors || sort != oldSort {
+                let oldLanguage = defaults.string(forKey: "widget_language") ?? "system"
+                if theme != oldTheme || colors != oldColors || sort != oldSort || language != oldLanguage {
                     defaults.set(theme, forKey: "widget_theme")
                     defaults.set(colors, forKey: "widget_colors")
                     defaults.set(sort, forKey: "widget_sort")
+                    defaults.set(language, forKey: "widget_language")
                     WidgetRefresher.refreshAllWidgets()
                 }
             }

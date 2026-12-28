@@ -2,11 +2,12 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { encryptData, decryptData } from "@/lib/note-storage";
 import { normalizeCloudMasterKeyPayload } from "@/lib/cloud-master-key";
+import { V2_KEY_FILE_NAME } from "@/lib/cloud-key-v2";
 import { isCloudCopyCurrent, parseSyncData, serializeSyncData, type CloudNotes } from "@/lib/sync-data";
 import { emptySyncData, mergeSyncData, takeSide, type SyncData, type SyncMergeResult, type SyncNotesOptions } from "@/lib/sync-merge";
 import { isDesktopApp } from "@/lib/platform";
 import { findHeader, nativeResponseBody } from "@/lib/webdav";
-import { t } from "@/lib/i18n";
+import { t } from "@/i18n";
 import { UserFacingError } from "@/lib/user-facing-error";
 
 /**
@@ -18,7 +19,7 @@ import { UserFacingError } from "@/lib/user-facing-error";
  * Phones and the desktop app only: the API doesn't answer CORS preflights, so a
  * browser refuses to send the token (see isKDriveSyncAvailable).
  *
- * The same two files as every other provider, found by name in the folder. A
+ * The same files as every other provider, found by name in the folder. A
  * file's etag is a hash of its content, and an upload with If-Match is refused
  * (412) when the file has changed, so a write from another device is merged.
  */
@@ -235,6 +236,14 @@ const uploadFile = async (
     if (!isOk(response.status)) throw new KDriveHttpError(response.status);
 };
 
+/** Deletes `name` from the folder. One that isn't there is fine. */
+const deleteFile = async (connection: Connection, name: string): Promise<void> => {
+    const file = await findFile(connection, name);
+    if (!file) return;
+    const response = await kDriveRequest(connection.token, "DELETE", `/2/drive/${connection.driveId}/files/${file.id}`);
+    if (!isOk(response.status) && response.status !== 404) throw new KDriveHttpError(response.status);
+};
+
 /**
  * Checks the folder and token before they're saved, and returns the folder's
  * name. Throws a user-facing message.
@@ -245,7 +254,7 @@ export const probeKDrive = async (config: Pick<KDriveConfig, "folderUrl" | "toke
     if (response.status === 401) throw new Error(t("kDrive didn't accept that token. Check it has the \"drive\" permission and belongs to this kDrive."));
     if (response.status === 403) throw new Error(t("That token isn't allowed to use this folder."));
     if (response.status === 404) throw new Error(t("Couldn't find that folder in your kDrive."));
-    if (!isOk(response.status)) throw new Error(t("kDrive answered with an error ({status}).", { status: response.status }));
+    if (!isOk(response.status)) throw new Error(t("kDrive answered with an error ({{status}}).", { status: response.status }));
     const { data } = JSON.parse(response.body) as { data: KDriveFile & { capabilities?: { can_upload?: boolean } } };
     if (data.type !== "dir") throw new Error(t("That address is a file. Open a folder in kDrive and copy its address."));
     if (data.capabilities?.can_upload === false) throw new Error(t("You can't add files to that folder. Choose another one."));
@@ -260,6 +269,13 @@ export const checkKDriveMasterKey = async (): Promise<{ exists: boolean; payload
     const parsed = JSON.parse(text);
     const payload = typeof parsed === "string" ? parsed : JSON.stringify(parsed);
     return { exists: true, payload: normalizeCloudMasterKeyPayload(payload) };
+};
+
+/** The encryption password's key file as stored, or null when there is none. */
+export const checkKDriveMasterKeyV2 = async (): Promise<string | null> => {
+    const connection = requireConnection();
+    const file = await findFile(connection, V2_KEY_FILE_NAME);
+    return file && await downloadFile(connection, file);
 };
 
 interface RemoteNotes extends CloudNotes {
@@ -310,24 +326,24 @@ const uploadNotes = async (connection: Connection, data: SyncData, basedOn?: Rem
 const uploadMasterKey = (connection: Connection, payload: string): Promise<void> =>
     uploadFile(connection, { name: ENCRYPTED_KEY_FILE_NAME, conflict: "version" }, JSON.stringify(payload));
 
+const writeMasterKeyV2 = async (connection: Connection, file: string | null): Promise<void> => {
+    if (file === null) await deleteFile(connection, V2_KEY_FILE_NAME);
+    else await uploadFile(connection, { name: V2_KEY_FILE_NAME, conflict: "version" }, file);
+};
+
 /**
- * Deletes the files the app writes (notes + wrapped master key) and leaves the
+ * Deletes the files the app writes (notes + both key files) and leaves the
  * folder. kDrive moves them to its trash. No-op when kDrive isn't connected.
  */
 export const deleteRemoteData = async (): Promise<void> => {
     if (!readKDriveConfig()) return;
     const connection = requireConnection();
-    for (const name of [NOTES_FILE_NAME, ENCRYPTED_KEY_FILE_NAME]) {
-        const file = await findFile(connection, name);
-        if (!file) continue;
-        const response = await kDriveRequest(connection.token, "DELETE", `/2/drive/${connection.driveId}/files/${file.id}`);
-        if (!isOk(response.status) && response.status !== 404) throw new KDriveHttpError(response.status);
-    }
+    for (const name of [NOTES_FILE_NAME, ENCRYPTED_KEY_FILE_NAME, V2_KEY_FILE_NAME]) await deleteFile(connection, name);
 };
 
 export const syncNotesWithKDrive = async (
     local: SyncData,
-    { masterKeyPayload, forceResolution, lastSyncStartedAt }: SyncNotesOptions
+    { masterKeyPayload, masterKeyV2, forceResolution, lastSyncStartedAt }: SyncNotesOptions
 ): Promise<SyncMergeResult> => {
     const connection = requireConnection();
 
@@ -336,6 +352,7 @@ export const syncNotesWithKDrive = async (
             throw new Error("Refusing to overwrite cloud with an empty local set");
         }
         if (masterKeyPayload) await uploadMasterKey(connection, masterKeyPayload);
+        if (masterKeyV2 !== undefined) await writeMasterKeyV2(connection, masterKeyV2);
         await uploadNotes(connection, local);
         return takeSide(local);
     }
@@ -356,17 +373,18 @@ export const syncNotesWithKDrive = async (
 
         const merged = mergeSyncData({ local, remote: remote.data, lastSyncStartedAt, now: Date.now(), logTag: "[kDrive Sync]" });
 
-        if (masterKeyPayload && !keyUploaded) {
-            await uploadMasterKey(connection, masterKeyPayload);
+        if (!keyUploaded) {
+            if (masterKeyPayload) await uploadMasterKey(connection, masterKeyPayload);
+            if (masterKeyV2 !== undefined) await writeMasterKeyV2(connection, masterKeyV2);
             keyUploaded = true;
         }
         if (isCloudCopyCurrent(merged, remote)) {
             console.log("[kDrive Sync] Cloud already up to date, skipping upload");
-            return merged;
+            return { ...merged, remoteFormatVersion: remote.data.formatVersion };
         }
         try {
             await uploadNotes(connection, merged, remote);
-            return merged;
+            return { ...merged, remoteFormatVersion: remote.data.formatVersion };
         } catch (e) {
             if (e instanceof KDriveChangedError && attempt < MAX_SYNC_ATTEMPTS) {
                 console.log("[kDrive Sync] Notes changed in kDrive during sync, merging again");
