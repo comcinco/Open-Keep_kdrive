@@ -1,6 +1,7 @@
 // Copyright (c) 2026. Licensed under AGPLv3.
 import React, { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
+import { applyColorTheme, getColorTheme, storeColorTheme } from "@/lib/color-themes";
 
 const THEMES = ["dark", "light", "system"] as const;
 
@@ -10,10 +11,11 @@ type Theme = (typeof THEMES)[number];
 // background. SystemBars' default style follows the phone's theme, not the app's:
 // set to Dark on a phone in light mode, the bars would get dark icons on a dark
 // background. Set the style from the theme the app actually shows instead.
-const applyTheme = (resolved: "light" | "dark") => {
+const applyTheme = (resolved: "light" | "dark", colorTheme: string) => {
   const root = window.document.documentElement;
   root.classList.remove("light", "dark");
   root.classList.add(resolved);
+  applyColorTheme(colorTheme, resolved, root);
 
   if (Capacitor.isNativePlatform()) {
     SystemBars.setStyle({
@@ -43,11 +45,16 @@ const readStoredTheme = (storageKey: string, fallback: Theme): Theme => {
 type ThemeProviderState = {
   theme: Theme;
   setTheme: (theme: Theme) => void;
+  /** A colour theme id (lib/color-themes.ts), on top of light or dark. */
+  colorTheme: string;
+  setColorTheme: (id: string) => void;
 };
 
 const initialState: ThemeProviderState = {
   theme: "system",
   setTheme: () => null,
+  colorTheme: "default",
+  setColorTheme: () => null,
 };
 
 const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
@@ -65,12 +72,13 @@ export function ThemeProvider({
   const [theme, setTheme] = useState<Theme>(() =>
     readStoredTheme(storageKey, defaultTheme)
   );
+  const [colorTheme, setColorTheme] = useState(getColorTheme);
 
   useEffect(() => {
     if (theme === "system") {
       // Follow OS light/dark switches while the app is open, not just at mount.
       const query = window.matchMedia("(prefers-color-scheme: dark)");
-      const applySystemTheme = () => applyTheme(query.matches ? "dark" : "light");
+      const applySystemTheme = () => applyTheme(query.matches ? "dark" : "light", colorTheme);
 
       applySystemTheme();
       // Safari < 14 only has the deprecated addListener/removeListener.
@@ -82,8 +90,8 @@ export function ThemeProvider({
       return () => query.removeListener(applySystemTheme);
     }
 
-    applyTheme(theme);
-  }, [theme]);
+    applyTheme(theme, colorTheme);
+  }, [theme, colorTheme]);
 
   const value = {
     theme,
@@ -94,6 +102,11 @@ export function ThemeProvider({
         // Persisting the choice is best-effort; it must not break the theme switch.
       }
       setTheme(theme);
+    },
+    colorTheme,
+    setColorTheme: (id: string) => {
+      storeColorTheme(id);
+      setColorTheme(id);
     },
   };
 

@@ -10,12 +10,13 @@ import java.text.Collator
 import java.util.Locale
 
 /**
- * What the app tells the home-screen widgets: the Widget theme setting, the
+ * What the app tells the home-screen widgets: the Widget theme setting, its
+ * colour theme as JSON ("" for the built-in colours, see WidgetPalette), the
  * language it is shown in ("" until the app has said), and the order its notes
  * are sorted in. The web app owns both (lib/widget-options.ts)
  * and sends them through NoteStoragePlugin.setWidgetOptions.
  */
-data class WidgetOptions(val theme: String, val sort: String, val language: String) {
+data class WidgetOptions(val theme: String, val colors: String, val sort: String, val language: String) {
 
     /**
      * A context whose strings are in the app's language, which can differ from the
@@ -39,7 +40,8 @@ data class WidgetOptions(val theme: String, val sort: String, val language: Stri
     }
 
     fun save(context: Context) {
-        prefs(context).edit().putString(KEY_THEME, theme).putString(KEY_SORT, sort)
+        prefs(context).edit().putString(KEY_THEME, theme).putString(KEY_COLORS, colors)
+            .putString(KEY_SORT, sort)
             .putString(KEY_LANGUAGE, language).apply()
         live(context).value = this
     }
@@ -52,6 +54,7 @@ data class WidgetOptions(val theme: String, val sort: String, val language: Stri
         const val SORT_ALPHABETICAL = "alphabetical"
 
         private const val KEY_THEME = "theme"
+        private const val KEY_COLORS = "colors"
         private const val KEY_SORT = "sort"
         private const val KEY_LANGUAGE = "language"
 
@@ -69,6 +72,7 @@ data class WidgetOptions(val theme: String, val sort: String, val language: Stri
         private fun read(context: Context): WidgetOptions = prefs(context).let {
             WidgetOptions(
                 theme = it.getString(KEY_THEME, null) ?: THEME_SYSTEM,
+                colors = it.getString(KEY_COLORS, null) ?: "",
                 sort = it.getString(KEY_SORT, null) ?: SORT_RECENT,
                 language = it.getString(KEY_LANGUAGE, null) ?: "",
             )

@@ -122,7 +122,7 @@ class NoteCollectionGlanceWidget : GlanceAppWidget() {
                 }
             }
 
-            WidgetContent(options.localized(context), WidgetPalette(context, options.theme), loaded.prefs, loaded.notes)
+            WidgetContent(options.localized(context), WidgetPalette(context, options.theme, options.colors), loaded.prefs, loaded.notes)
         }
     }
 
@@ -234,13 +234,7 @@ class NoteCollectionGlanceWidget : GlanceAppWidget() {
         // Glance adds all padding together inside the background, so the gap
         // between cards has to come from this outer Box.
         Box(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 8.dp)) {
-            Column(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .background(palette.card())
-                    .padding(12.dp)
-                    .clickable(actionStartActivity(openNoteIntent))
-            ) {
+            palette.Card(GlanceModifier.fillMaxWidth().clickable(actionStartActivity(openNoteIntent))) {
                 val title = WidgetText.displayTitle(note, context.getString(R.string.widget_untitled))
                 Text(
                     text = title,

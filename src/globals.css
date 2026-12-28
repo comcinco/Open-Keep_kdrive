@@ -64,6 +64,9 @@
        Every colour the app uses lives here, as bare "H S L" triples so
        Tailwind's opacity modifiers work (bg-brand/10). Components use the
        Tailwind names in tailwind.config.ts, never raw hex/hsl values.
+       Colour themes other than the default replace most of these with inline
+       values on <html> (lib/color-themes.ts); a new token that should follow
+       the theme needs a line there too.
        The palette is warm throughout (hue ~18-45); the only cool or neutral
        exceptions are the status colours (success green, info blue, error red)
        and the black scrim, whose meaning depends on staying recognisable. */

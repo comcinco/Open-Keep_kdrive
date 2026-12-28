@@ -344,16 +344,19 @@ public class NoteStoragePlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve()
         }
 
-        /// The Widget theme setting and the app's sort order, read by the widgets
+        /// The Widget theme setting and colours, and the app's sort order, read by the widgets
         /// (AppGroupHelper). Sent on every start, so they are only redrawn on a change.
         @objc func setWidgetOptions(_ call: CAPPluginCall) {
             let theme = call.getString("theme") ?? "system"
+            let colors = call.getString("colors") ?? ""
             let sort = call.getString("sort") ?? "recent"
             if let defaults = UserDefaults(suiteName: SharedAppGroup.appGroupIdentifier) {
                 let oldTheme = defaults.string(forKey: "widget_theme") ?? "system"
+                let oldColors = defaults.string(forKey: "widget_colors") ?? ""
                 let oldSort = defaults.string(forKey: "widget_sort") ?? "recent"
-                if theme != oldTheme || sort != oldSort {
+                if theme != oldTheme || colors != oldColors || sort != oldSort {
                     defaults.set(theme, forKey: "widget_theme")
+                    defaults.set(colors, forKey: "widget_colors")
                     defaults.set(sort, forKey: "widget_sort")
                     WidgetRefresher.refreshAllWidgets()
                 }

@@ -11,7 +11,7 @@ const LanguageSettings: React.FC = () => {
   const [setting, setSetting] = useState<LanguageSetting>(getLanguageSetting);
 
   return (
-    <div className="flex flex-col gap-2 mt-4">
+    <div className="flex flex-col gap-2">
       <Label className="flex items-center gap-2">
         <Languages className="h-4 w-4" /> {t("Language")}
       </Label>

@@ -9,7 +9,6 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceModifier
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Spacer
@@ -36,9 +35,7 @@ fun NewNoteButton(context: Context, palette: WidgetPalette) {
     }
     Box(modifier = GlanceModifier.padding(FAB_MARGIN)) {
         Box(
-            modifier = GlanceModifier
-                .size(FAB_SIZE)
-                .background(palette.fab())
+            modifier = palette.fabBackground(GlanceModifier.size(FAB_SIZE))
                 .clickable(actionStartActivity(newNoteIntent)),
             contentAlignment = Alignment.Center
         ) {

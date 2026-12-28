@@ -82,7 +82,7 @@ class SingleNoteGlanceWidget : GlanceAppWidget() {
             }
 
             val options = WidgetOptions.observe(context)
-            WidgetContent(options.localized(context), WidgetPalette(context, options.theme), loaded.note, loaded.noteId)
+            WidgetContent(options.localized(context), WidgetPalette(context, options.theme, options.colors), loaded.note, loaded.noteId)
         }
     }
 

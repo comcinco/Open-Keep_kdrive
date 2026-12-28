@@ -38,7 +38,7 @@ class NewNoteGlanceWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             val options = WidgetOptions.observe(context)
-            WidgetContent(options.localized(context), WidgetPalette(context, options.theme))
+            WidgetContent(options.localized(context), WidgetPalette(context, options.theme, options.colors))
         }
     }
 
